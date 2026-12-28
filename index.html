@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>手柄映射 · 图形化配置中心</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell" id="appShell">
+      <header class="topbar" id="topbar">
+        <div class="brand" aria-label="手柄映射 图形化配置中心">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <rect x="2.75" y="2.75" width="26.5" height="26.5" rx="8.5" fill="url(#brandFill)" stroke="rgba(244,197,126,.62)" stroke-width="1.1" />
+              <path d="M9 16.2c0-3.3 1.8-5.7 4.1-5.7 1.2 0 2.1.6 2.9 1.7.8-1.1 1.7-1.7 2.9-1.7 2.3 0 4.1 2.4 4.1 5.7 0 3.5-2.2 6.1-4.9 6.1-1.1 0-1.9-.4-2.1-1.1-.2.7-1 1.1-2.1 1.1C11.2 22.3 9 19.7 9 16.2Z" fill="#1a130b" stroke="#f1c47d" stroke-width="1.15" />
+              <path d="M12.3 16.2h3.1M13.85 14.65v3.1" stroke="#f1c47d" stroke-width="1.35" stroke-linecap="round" />
+              <circle cx="19.4" cy="15.2" r="1" fill="#f1c47d" />
+              <circle cx="21.3" cy="17.2" r="1" fill="#f1c47d" />
+              <defs>
+                <linearGradient id="brandFill" x1="4" y1="4" x2="28" y2="29" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#3a2a17" />
+                  <stop offset="1" stop-color="#140f09" />
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+          <div class="brand-copy">
+            <div class="brand-name">手柄映射</div>
+            <div class="brand-sub">图形化配置中心</div>
+          </div>
+        </div>
+
+        <div class="global-bar" aria-label="全局设置">
+          <div class="global-title">
+            <span class="global-step">1</span>
+            <span class="global-title-copy"><b>全局设置</b><small>GLOBAL SETTINGS</small></span>
+          </div>
+          <label class="global-field field-device">
+            <span>手柄类型</span>
+            <select id="deviceSelect" aria-label="手柄类型" title="手柄类型独立热保存，不随方案保存">
+              <option value="playstation">PlayStation</option>
+              <option value="xbox">Xbox</option>
+              <option value="switch">Switch</option>
+            </select>
+          </label>
+          <div class="global-field field-scheme">
+            <span>当前方案</span>
+            <div class="scheme-select-row">
+              <select id="schemeSelect" aria-label="当前方案">
+                <option value="default">默认方案键位</option>
+              </select>
+              <button class="scheme-manage-btn" id="schemeManageBtn" type="button" aria-label="方案管理：改名、删除、备份与导入" title="方案管理：改名 / 删除 / 备份 / 导入">
+                <span data-icon="sliders"></span>
+              </button>
+            </div>
+          </div>
+          <div class="global-native">
+            <div class="global-native-copy">
+              <span>原生映射</span>
+              <small id="nativeState">已开启 · 即改即用</small>
+            </div>
+            <button class="switch is-on" id="nativeToggle" type="button" role="switch" aria-checked="true" aria-label="原生映射">
+              <span class="switch-knob"></span>
+            </button>
+          </div>
+          <div class="global-temp">
+            <button class="btn btn-temp" id="tempSaveBtn" type="button">
+              <span class="btn-icon" data-icon="bookmark"></span>
+              <span>临时保存</span>
+            </button>
+            <small id="tempSaveState" class="temp-state">尚未暂存草稿</small>
+          </div>
+        </div>
+
+        <button class="window-close" id="windowCloseBtn" type="button" aria-label="关闭配置窗口" title="关闭">
+          <span data-icon="x"></span>
+        </button>
+      </header>
+
+      <div class="workspace">
+        <aside class="sidebar">
+          <div class="scheme-card">
+            <div class="scheme-emblem" aria-hidden="true">
+              <span data-icon="crescent"></span>
+            </div>
+            <div class="scheme-card-copy">
+              <span class="scheme-eyebrow">CURRENT PROFILE</span>
+              <strong>月城雪兔</strong>
+              <small>DNF 手柄配置档案</small>
+            </div>
+          </div>
+
+          <nav class="side-nav" aria-label="主导航">
+            <button class="nav-item is-active" type="button" data-page="mapping" aria-current="page">
+              <span class="nav-icon"><span data-icon="gamepad"></span></span>
+              <span class="nav-copy"><b>按键映射</b><small>核心功能 · 图形化改键</small></span>
+              <span class="nav-arrow"><span data-icon="chevronRight"></span></span>
+            </button>
+            <button class="nav-item" type="button" data-page="wheel">
+              <span class="nav-icon"><span data-icon="joystick"></span></span>
+              <span class="nav-copy"><b>摇杆轮盘</b><small>系统功能 · 手感参数</small></span>
+              <span class="nav-arrow"><span data-icon="chevronRight"></span></span>
+            </button>
+            <button class="nav-item" type="button" data-page="scene">
+              <span class="nav-icon"><span data-icon="layers"></span></span>
+              <span class="nav-copy"><b>场景与扩展</b><small>浮层预览 · 快捷菜单</small></span>
+              <span class="nav-arrow"><span data-icon="chevronRight"></span></span>
+            </button>
+            <button class="nav-item" type="button" data-page="vibration">
+              <span class="nav-icon"><span data-icon="vibration"></span></span>
+              <span class="nav-copy"><b>震动与高级</b><small>震动设置 · 代码调试</small></span>
+              <span class="nav-arrow"><span data-icon="chevronRight"></span></span>
+            </button>
+          </nav>
+
+          <div class="sidebar-spacer"></div>
+
+          <div class="device-status-card">
+            <div class="device-status-head">
+              <span class="status-dot"></span>
+              <span>当前手柄</span>
+              <span class="device-live-tag">CONNECTED</span>
+            </div>
+            <div class="device-status-main">
+              <span class="device-status-icon"><span data-icon="gamepad"></span></span>
+              <div>
+                <strong id="sidebarDeviceName">PlayStation</strong>
+                <small id="sidebarDeviceModel">DualSense · 原生直连</small>
+              </div>
+            </div>
+            <div class="device-backends">
+              <span>XInput</span><i></i><span>Switch Pro</span><i></i><span>DualSense</span>
+            </div>
+          </div>
+
+          <div class="sidebar-footer">
+            <span>YUKITO</span>
+            <span>v2.0 Prototype</span>
+          </div>
+        </aside>
+
+        <main class="content" id="pageHost" aria-live="polite"></main>
+      </div>
+
+      <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="true"></div>
+      <div class="modal-root" id="modalRoot"></div>
+      <div class="closed-root" id="closedRoot" aria-hidden="true"></div>
+    </div>
+
+    <noscript>
+      <div class="noscript-note">请启用 JavaScript 以查看可交互的界面原型。</div>
+    </noscript>
+    <script src="icons.js"></script>
+    <script src="data.js"></script>
+    <script src="controllers.js"></script>
+    <script src="views.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

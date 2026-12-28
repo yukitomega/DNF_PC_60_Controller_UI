@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>手柄图形化配置 · 改版方案总览</title>
+    <style>
+      :root {
+        --ink: #f2e5d2;
+        --muted: #9f9280;
+        --dim: #6f6659;
+        --gold: #e8b56c;
+        --gold-light: #f6d39a;
+        --line: rgba(234, 188, 120, 0.16);
+        --font-ui: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
+        --font-num: "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+      }
+
+      html {
+        scrollbar-width: none;
+      }
+
+      html::-webkit-scrollbar {
+        width: 0;
+        height: 0;
+      }
+
+      body {
+        min-width: 1440px;
+        color: var(--ink);
+        font-family: var(--font-ui);
+        -webkit-font-smoothing: antialiased;
+        background:
+          radial-gradient(1100px 620px at 86% -10%, rgba(146, 96, 42, 0.25), transparent 60%),
+          radial-gradient(900px 640px at 4% 106%, rgba(39, 67, 102, 0.2), transparent 64%),
+          #070708;
+      }
+
+      .overview {
+        width: 2000px;
+        min-height: 1600px;
+        margin: 0 auto;
+        padding: 28px 42px 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        background:
+          radial-gradient(900px 420px at 80% 0%, rgba(207, 145, 68, 0.08), transparent 70%),
+          linear-gradient(180deg, rgba(18, 16, 14, 0.7), rgba(8, 8, 9, 0.66));
+      }
+
+      .ov-head {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 28px;
+        padding: 0 2px 2px;
+      }
+
+      .ov-brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+
+      .ov-mark {
+        width: 42px;
+        height: 42px;
+        flex-shrink: 0;
+      }
+
+      .ov-mark svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+
+      .ov-brand-copy {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .ov-brand-copy b {
+        color: #f4dfc0;
+        font-family: var(--font-num);
+        font-size: 19px;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        line-height: 1.2;
+      }
+
+      .ov-brand-copy b span {
+        margin-left: 5px;
+        color: #c9b08d;
+        font-family: var(--font-ui);
+        font-size: 14px;
+        font-weight: 500;
+      }
+
+      .ov-brand-copy small {
+        color: #8b7e6c;
+        font-size: 11px;
+        letter-spacing: 0.08em;
+      }
+
+      .ov-kicker {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 6px;
+        color: #c09155;
+        font-family: var(--font-num), var(--font-ui);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.18em;
+      }
+
+      .ov-kicker::before {
+        content: "";
+        width: 25px;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, #d6a15d);
+      }
+
+      .ov-head h1 {
+        margin: 0;
+        color: #fbf0df;
+        font-size: 42px;
+        font-weight: 700;
+        line-height: 1.16;
+        letter-spacing: 0.035em;
+        text-shadow: 0 4px 28px rgba(228, 161, 77, 0.12);
+      }
+
+      .ov-head h1 em {
+        color: var(--gold-light);
+        font-style: normal;
+        font-weight: 600;
+      }
+
+      .ov-head p {
+        margin: 8px 0 0;
+        color: #a89a86;
+        font-size: 15px;
+        line-height: 1.6;
+        letter-spacing: 0.02em;
+      }
+
+      .ov-stats {
+        flex-shrink: 0;
+        display: flex;
+        align-items: stretch;
+        gap: 10px;
+        padding-bottom: 4px;
+      }
+
+      .ov-stat {
+        min-width: 112px;
+        padding: 11px 15px 10px;
+        text-align: center;
+        background: linear-gradient(180deg, rgba(34, 29, 23, 0.88), rgba(18, 16, 13, 0.88));
+        border: 1px solid rgba(232, 185, 112, 0.17);
+        border-radius: 13px;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+      }
+
+      .ov-stat b {
+        display: block;
+        color: #f4cc8f;
+        font-family: var(--font-num), var(--font-ui);
+        font-size: 24px;
+        font-weight: 700;
+        line-height: 1.1;
+      }
+
+      .ov-stat small {
+        display: block;
+        margin-top: 4px;
+        color: #978a77;
+        font-size: 10.5px;
+        letter-spacing: 0.05em;
+        white-space: nowrap;
+      }
+
+      .ov-grid {
+        flex: 1;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px 18px;
+      }
+
+      .ov-card {
+        display: flex;
+        flex-direction: column;
+        padding: 10px 10px 12px;
+        background: linear-gradient(180deg, rgba(30, 26, 21, 0.94), rgba(16, 15, 13, 0.95));
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        box-shadow: 0 22px 50px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.035);
+      }
+
+      .ov-shot {
+        width: 100%;
+        aspect-ratio: 16 / 10;
+        overflow: hidden;
+        background: #0d0d0f;
+        border: 1px solid rgba(255, 255, 255, 0.055);
+        border-radius: 12px;
+      }
+
+      .ov-shot img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
+
+      .ov-caption {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 4px 0;
+      }
+
+      .ov-index {
+        width: 29px;
+        height: 29px;
+        flex-shrink: 0;
+        display: grid;
+        place-items: center;
+        color: #f0c27a;
+        font-family: var(--font-num);
+        font-size: 11px;
+        font-weight: 700;
+        background: radial-gradient(circle at 35% 25%, rgba(235, 180, 102, 0.22), rgba(44, 32, 18, 0.4));
+        border: 1px solid rgba(235, 184, 109, 0.44);
+        border-radius: 50%;
+      }
+
+      .ov-caption-copy {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .ov-caption-copy b {
+        display: block;
+        color: #f3e4ce;
+        font-size: 17px;
+        font-weight: 650;
+        line-height: 1.3;
+        letter-spacing: 0.025em;
+      }
+
+      .ov-caption-copy small {
+        display: block;
+        margin-top: 2px;
+        color: #918572;
+        font-size: 11px;
+        line-height: 1.45;
+      }
+
+      .ov-tag {
+        flex-shrink: 0;
+        padding: 4px 9px;
+        color: #d2ac76;
+        font-size: 10px;
+        white-space: nowrap;
+        background: rgba(227, 172, 94, 0.08);
+        border: 1px solid rgba(229, 174, 94, 0.19);
+        border-radius: 999px;
+      }
+
+      .ov-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        padding: 2px 3px 0;
+        color: #7c7264;
+        font-size: 11.5px;
+        line-height: 1.5;
+      }
+
+      .ov-foot b {
+        color: #b9a58a;
+        font-weight: 600;
+      }
+
+      .ov-foot-right {
+        flex-shrink: 0;
+        color: #8d806c;
+        font-family: var(--font-num), var(--font-ui);
+        letter-spacing: 0.06em;
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="overview">
+      <header class="ov-head">
+        <div>
+          <div class="ov-brand">
+            <div class="ov-mark" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="none">
+                <rect x="2.75" y="2.75" width="26.5" height="26.5" rx="8.5" fill="url(#ovLogo)" stroke="rgba(244,197,126,.62)" stroke-width="1.1" />
+                <path d="M9 16.2c0-3.3 1.8-5.7 4.1-5.7 1.2 0 2.1.6 2.9 1.7.8-1.1 1.7-1.7 2.9-1.7 2.3 0 4.1 2.4 4.1 5.7 0 3.5-2.2 6.1-4.9 6.1-1.1 0-1.9-.4-2.1-1.1-.2.7-1 1.1-2.1 1.1C11.2 22.3 9 19.7 9 16.2Z" fill="#1a130b" stroke="#f1c47d" stroke-width="1.15" />
+                <path d="M12.3 16.2h3.1M13.85 14.65v3.1" stroke="#f1c47d" stroke-width="1.35" stroke-linecap="round" />
+                <defs>
+                  <linearGradient id="ovLogo" x1="4" y1="4" x2="28" y2="29" gradientUnits="userSpaceOnUse">
+                    <stop stop-color="#3a2a17" />
+                    <stop offset="1" stop-color="#140f09" />
+                  </linearGradient>
+                </defs>
+              </svg>
+            </div>
+            <div class="ov-brand-copy">
+              <b>手柄映射</b>
+              <small>图形化配置中心 · UI REDESIGN / V2.0</small>
+            </div>
+          </div>
+          <span class="ov-kicker">GRAPHICAL CONTROLLER CONFIG · DESIGN PROPOSAL</span>
+          <h1>手柄图形化配置 <em>改版方案总览</em></h1>
+          <p>指定存档设为默认基线；通用 F1–F12 统一为 keyF1–keyF12；映射页 PS 符号按场景比例缩小；轮盘未设置方向不再显示图标或文字；备份码改为全新紧凑格式（默认 34 字符、上限 200 字符、内置校验）；当前方案下拉只保留方案列表，方案管理按钮与原生映射开关同尺寸对齐；震动页删除 XInput 页头徽章；保存边界、无变化提示与页脚保持。</p>
+        </div>
+        <div class="ov-stats" aria-label="方案摘要">
+          <div class="ov-stat"><b>4</b><small>个导航页</small></div>
+          <div class="ov-stat"><b>88</b><small>项游戏动作</small></div>
+          <div class="ov-stat"><b>5</b><small>个自定义方案上限</small></div>
+          <div class="ov-stat"><b>45</b><small>项交互验证通过</small></div>
+        </div>
+      </header>
+
+      <section class="ov-grid" aria-label="四个页面预览">
+        <article class="ov-card">
+          <div class="ov-shot"><img src="screenshots/01-mapping.png" alt="改版后的按键映射页" /></div>
+          <div class="ov-caption">
+            <span class="ov-index">01</span>
+            <div class="ov-caption-copy">
+              <b>按键映射 · 核心闭环</b>
+              <small>PS 符号按比例缩放 · 扩展按键统一为 keyF1–keyF12 · 当前方案下拉精简 · 方案管理按钮与开关同尺寸对齐</small>
+            </div>
+            <span class="ov-tag">CORE</span>
+          </div>
+        </article>
+        <article class="ov-card">
+          <div class="ov-shot"><img src="screenshots/02-wheel.png" alt="改版后的摇杆轮盘页" /></div>
+          <div class="ov-caption">
+            <span class="ov-index">02</span>
+            <div class="ov-caption-copy">
+              <b>摇杆轮盘 · 三栏工作台</b>
+              <small>按指定存档设置四挡位默认 · 未设置扇区保持空白 · 道具集合置顶 · 八瓣图文径向居中</small>
+            </div>
+            <span class="ov-tag">WHEEL</span>
+          </div>
+        </article>
+        <article class="ov-card">
+          <div class="ov-shot"><img src="screenshots/03-scene.png" alt="改版后的场景与扩展页" /></div>
+          <div class="ov-caption">
+            <span class="ov-index">03</span>
+            <div class="ov-caption-copy">
+              <b>场景与扩展 · 内置辅助</b>
+              <small>小抄改为“地图 / 关闭” · L3 居中对齐 · 快捷菜单精简</small>
+            </div>
+            <span class="ov-tag">AUX</span>
+          </div>
+        </article>
+        <article class="ov-card">
+          <div class="ov-shot"><img src="screenshots/04-vibration.png" alt="改版后的震动与高级页" /></div>
+          <div class="ov-caption">
+            <span class="ov-index">04</span>
+            <div class="ov-caption-copy">
+              <b>震动与高级 · 高级设置</b>
+              <small>点击时长归入右摇杆鼠标模拟 · 强度仅由模块确认 · 动作下拉分组 · 页头 XInput 徽章删除</small>
+            </div>
+            <span class="ov-tag">ACT12</span>
+          </div>
+        </article>
+      </section>
+
+      <footer class="ov-foot">
+        <span><b>范围说明</b>　仅负责 UI 页面设计、功能区域布局、交互逻辑与图形化操作原型；不涉及程序开发、底层按键映射、输入接口与代码实现。</span>
+        <span class="ov-foot-right">1600 × 1000 ACTUAL RENDER · NO EXTERNAL DEPENDENCIES</span>
+      </footer>
+    </main>
+  </body>
+</html>
