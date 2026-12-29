@@ -4,6 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
+    <script>
+      if (window.self === window.top && window.innerWidth < 1100 && new URLSearchParams(window.location.search).get("desktop") !== "1") {
+        window.location.replace("mobile.html");
+      }
+    </script>
     <title>手柄映射 · 图形化配置中心</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
