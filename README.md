@@ -1,11 +1,11 @@
 <p align="center">
-  <a href="替换成B站专栏链接">
+  <a href="https://www.bilibili.com/opus/1287286150611861513">
     <img src="https://img.shields.io/badge/B站专栏-点击阅读-FB7299?style=for-the-badge&labelColor=00A1D6" alt="B站专栏：点击阅读" />
   </a>
 </p>
 
 > [!IMPORTANT]
-> **B站专栏已发布：** [《开源一套 DNF 手柄配置 UI：从改键、轮盘到浮层与震动》](替换成B站专栏链接)
+> **B站专栏已发布：** [《开源一套 DNF 手柄配置 UI：从改键、轮盘到浮层与震动》](https://www.bilibili.com/opus/1287286150611861513)
 
 # 手柄映射 · 图形化配置中心
 
