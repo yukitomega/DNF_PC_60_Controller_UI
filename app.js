@@ -218,7 +218,13 @@
   rapidFire: RF.defaults(),
   rapidFireRecording: false,
   keyboardScheme: null,
-  coreSwitch: { mode: "controller", keyboardBackup: true, keyboardBackupUpdatedAt: null, keyboardBackupCode: null },
+  coreSwitch: {
+    mode: "keyboard",
+    controllerActivated: false,
+    keyboardBackup: true,
+    keyboardBackupUpdatedAt: null,
+    keyboardBackupCode: null
+  },
   guideActive: false,
   guideStep: 0,
   guideReturnPage: null,
@@ -312,8 +318,10 @@
       backup && typeof source.keyboardBackupCode === "string"
         ? source.keyboardBackupCode.replace(/\s+/g, "")
         : "";
+    const controllerActivated = source.controllerActivated === true;
     return {
-      mode: source.mode === "keyboard" && backup ? "keyboard" : "controller",
+      mode: source.mode === "controller" && backup && controllerActivated ? "controller" : "keyboard",
+      controllerActivated,
       keyboardBackup: backup,
       keyboardBackupUpdatedAt:
         Number.isFinite(Number(source.keyboardBackupUpdatedAt)) && Number(source.keyboardBackupUpdatedAt) > 0
@@ -1592,6 +1600,9 @@ function modalShell(options) {
     const backupReady = Boolean(state.coreSwitch.keyboardBackup);
     const backupCode = backupReady ? state.coreSwitch.keyboardBackupCode : null;
     const modeLabel = CORE_MODE_LABELS[keyboardMode ? "keyboard" : "controller"];
+    const modeHelp = keyboardMode
+      ? "首次打开默认为键鼠按键配置。切至手柄按键配置时会自动备份现有键鼠设置；切换后保持当前模式，不随方案保存。请保留键鼠备份码，方便恢复或迁移。"
+      : "当前使用手柄按键配置：DNF 内系统按键固定为默认键位，现有键鼠设置已备份。此选择不随方案保存，后续打开保持当前配置，无需重复切换。";
     const refreshNote = lastCoreRefreshAt
       ? `<span class="core-refresh-note">${icon("clock")} 上次刷新 ${formatClock(lastCoreRefreshAt)}</span>`
       : "";
@@ -1642,7 +1653,7 @@ function modalShell(options) {
                 ${icon("rotateCcw")}<span>刷新</span>
               </button>
             </div>
-            <p class="core-switch-help">${keyboardMode ? "当前使用键鼠按键配置；可生成或导入备份码，或切回手柄按键配置。" : "核心用途是备份键鼠方案；键鼠备份码以 K 开头，手柄方案备份码以 C 开头。"}</p>
+            <p class="core-switch-help">${modeHelp}</p>
   <div class="modal-callout is-soft" data-ui-only="prototype">${icon("info")}<span>界面原型：这里只模拟状态切换并保存本机偏好，不会改写真实账号、系统按键或硬件配置。${lastCoreRefreshAt ? " " + refreshNote : ""}</span></div>
   </div>`
   }),
@@ -1694,6 +1705,10 @@ function openAboutModal() {
 function switchCoreMode(mode, options) {
     const opts = options || {};
     const target = mode === "keyboard" ? "keyboard" : "controller";
+    if (target === "controller" && state.coreSwitch.controllerActivated !== true && opts.userInitiated !== true) {
+      toast("首次使用请先在核心设置点击「切至手柄按键配置」，系统会先备份键鼠设置", "warn");
+      return false;
+    }
     if (target === "keyboard" && !state.coreSwitch.keyboardBackup) {
       toast("尚未保存键鼠方案备份，请先在键鼠模式下更新备份", "warn");
       return false;
@@ -1702,14 +1717,26 @@ function switchCoreMode(mode, options) {
       if (opts.notifySame) toast(`当前已是「${CORE_MODE_LABELS[target]}」`, "info");
       return false;
     }
-    state.coreSwitch = writeCoreSwitchPreference(Object.assign({}, state.coreSwitch, { mode: target }));
+    const nextPreference = { mode: target };
+    if (target === "controller") nextPreference.controllerActivated = true;
+    let keyboardBackupRefreshed = false;
+    if (target === "controller") {
+      nextPreference.keyboardBackup = true;
+      nextPreference.keyboardBackupUpdatedAt = Date.now();
+      nextPreference.keyboardBackupCode = createKeyboardBackupCode(state.keyboardScheme);
+      keyboardBackupRefreshed = true;
+    }
+    state.coreSwitch = writeCoreSwitchPreference(Object.assign({}, state.coreSwitch, nextPreference));
     renderTopbar();
     if (modalRoot.classList.contains("is-open") && modalContext && modalContext.type === "core-switch") {
       openCoreSwitchModal();
     }
   toast(
     /* Prototype-only wording: strip the (原型模拟) suffix in the production host. */
-    opts.message || `已切换至「${CORE_MODE_LABELS[target]}」（原型模拟）· 键鼠方案备份保留`,
+    opts.message ||
+      (keyboardBackupRefreshed
+        ? "已备份现有键鼠设置并切至「手柄按键配置」（原型模拟）· 此后无需重复切换"
+        : `已切换至「${CORE_MODE_LABELS[target]}」（原型模拟）· 键鼠方案备份保留`),
       opts.tone || "success"
     );
     return true;
@@ -4577,7 +4604,7 @@ function switchCoreMode(mode, options) {
       closeModal();
       setGuideActive(true);
     } else if (op === "core-switch-controller") {
-      switchCoreMode("controller");
+      switchCoreMode("controller", { userInitiated: true });
     } else if (op === "core-switch-keyboard") {
       switchCoreMode("keyboard");
     } else if (op === "core-keyboard-backup-code") {
@@ -5001,6 +5028,18 @@ $("#guideToggleBtn").addEventListener("click", () => {
   } else if (demo === "core-settings") {
   renderTopbar();
   openCoreSwitchModal();
+  } else if (demo === "core-settings-controller") {
+      state.coreSwitch = writeCoreSwitchPreference(
+        Object.assign({}, state.coreSwitch, {
+          mode: "controller",
+          controllerActivated: true,
+          keyboardBackup: true,
+          keyboardBackupUpdatedAt: Date.now(),
+          keyboardBackupCode: createKeyboardBackupCode(state.keyboardScheme)
+        })
+      );
+      renderTopbar();
+      openCoreSwitchModal();
   } else if (demo === "about-creator") {
   openAboutModal();
   } else if (demo === "keyboard-backup-code") {
@@ -5021,12 +5060,6 @@ $("#guideToggleBtn").addEventListener("click", () => {
   }
 
   applyScreenshotDemo();
-  if (params.get("demo") !== "keyboard-backup-code") {
-    switchCoreMode("controller", {
-      origin: "open-settings",
-      message: "已按手柄设置默认切换至「手柄按键配置」"
-    });
-  }
 
   const requestedGuideStep = Number(params.get("guide"));
   if (Number.isInteger(requestedGuideStep) && requestedGuideStep >= 1 && requestedGuideStep <= GUIDE_STEPS.length) {
@@ -5057,6 +5090,6 @@ $("#guideToggleBtn").addEventListener("click", () => {
     decodeKeyboardBackupCode,
     getKeyboardScheme: () => state.keyboardScheme.slice(),
     isGuideSeen: () => guideSeen,
-    version: "3.3.0"
+    version: "3.4.0"
   };
 })();

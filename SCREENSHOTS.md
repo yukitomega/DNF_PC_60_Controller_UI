@@ -1,6 +1,6 @@
 # 界面截图说明
 
-**适用版本：** V3.3.0（界面版本标识 `v3.3 Prototype`）  
+**适用版本：** V3.4.0（界面版本标识 `v3.4 Prototype`）  
 **基准窗口：** 1440×900  
 **截图目录：** [screenshots/](./screenshots/)  
 **配套文档：** [README.md](./README.md) · [FEATURES.md](./FEATURES.md) · [HANDOFF-SPEC.md](./HANDOFF-SPEC.md)
@@ -13,13 +13,13 @@
 
 | 类别 | 数量 | 位置 | 说明 |
 | --- | ---: | --- | --- |
-| 界面 / 状态截图 | 47 张 | `screenshots/01…48` 中除 `39` 外的顶层 PNG | 五个工作页面、关键交互状态、弹窗、方案与备份、新手向导 |
+| 界面 / 状态截图 | 48 张 | `screenshots/01…49` 中除 `39` 外的顶层 PNG | 五个工作页面、关键交互状态、弹窗、方案与备份、核心设置两种模式、新手向导 |
 | 分辨率对比图 | 1 张 | [screenshots/39-screen-1080p-vs-2k.png](./screenshots/39-screen-1080p-vs-2k.png) | 1080P 与 2K 屏幕布局对照，不是单独的界面状态 |
 | 方案总览图 | 1 张 | [00-overview.png](./00-overview.png) | 四个重点页面的同图总览，2040×1600 |
 | 局部放大图 | 2 张 | `screenshots/zoom/` | 用于核对动作圆点提示的局部 2× 对照 |
 | 原生屏幕源图 | 2 张 | `screenshots/screen-sources/` | 1920×1080 与 2560×1440 的屏幕源图 |
 
-`screenshots/` 目录顶层共 48 张 PNG；加上 2 张局部放大图、2 张原生屏幕源图和根目录总览图，可核对的文件共 53 张。当前自动化状态为 **66 / 66 通过**，0 个运行时 / 控制台错误。
+`screenshots/` 目录顶层共 49 张 PNG；加上 2 张局部放大图、2 张原生屏幕源图和根目录总览图，可核对的文件共 54 张。当前自动化状态为 **67 / 67 通过**，0 个运行时 / 控制台错误。
 
 ## 二、关键界面逐图说明
 
@@ -54,20 +54,25 @@
 
 ### 2.3 弹窗、方案与备份
 
-| 开源与专栏弹窗 | 核心设置弹窗 |
+| 开源与专栏弹窗 | 方案管理 |
 | :---: | :---: |
-| ![开源与专栏弹窗](./screenshots/48-about-creator.png) | ![核心设置弹窗](./screenshots/36-core-settings.png) |
-| **图｜开源与专栏** — 点击左上档案卡打开；两张外链卡片分别为 GitHub 开源仓库与 B站专栏，底部署名“月城雪兔制作”；仅右上角 × 关闭。 | **图｜核心设置** — 显示当前账号与按键模式、键鼠备份状态、切换手柄 / 键鼠、生成 / 导入键鼠备份码与刷新五个动作。 |
+| ![开源与专栏弹窗](./screenshots/48-about-creator.png) | ![方案管理弹窗](./screenshots/11-scheme-manager.png) |
+| **图｜开源与专栏** — 点击左上档案卡打开；两张外链卡片分别为 GitHub 开源仓库与 B站专栏，底部署名“月城雪兔制作”；仅右上角 × 关闭。 | **图｜方案管理** — 默认方案与最多 5 个自定义方案；支持新建、改名、删除、备份当前方案和导入，默认方案不可被覆盖保存。 |
 
-| 方案管理 | 手柄方案备份码（C 码） |
+| 手柄方案备份码（C 码） | 键鼠方案备份码（K 码） |
 | :---: | :---: |
-| ![方案管理弹窗](./screenshots/11-scheme-manager.png) | ![手柄备份码弹窗](./screenshots/13-backup-code.png) |
-| **图｜方案管理** — 默认方案与最多 5 个自定义方案；支持新建、改名、删除、备份当前方案和导入，默认方案不可被覆盖保存。 | **图｜C 码** — 当前手柄方案完整快照，前缀为 `C`；包含八层映射、轮盘、摇杆、场景、快捷菜单、震动与连发，不包含手柄类型和原生映射。 |
+| ![手柄备份码弹窗](./screenshots/13-backup-code.png) | ![键鼠备份码弹窗](./screenshots/45-keyboard-backup-code.png) |
+| **图｜C 码** — 当前手柄方案完整快照，前缀为 `C`；包含八层映射、轮盘、摇杆、场景、快捷菜单、震动与连发，不包含手柄类型和原生映射。 | **图｜K 码** — 当前键鼠方案备份，前缀为 `K`；示例为 21 字符，已绑定 80 项、未绑定 8 项，不改变当前手柄方案。 |
 
-| 键鼠方案备份码（K 码） | 导入方案备份 |
+| 核心设置：首次默认键鼠 | 核心设置：已手动切至手柄 |
 | :---: | :---: |
-| ![键鼠备份码弹窗](./screenshots/45-keyboard-backup-code.png) | ![导入方案弹窗](./screenshots/14-import-code.png) |
-| **图｜K 码** — 当前键鼠方案备份，前缀为 `K`；示例为 21 字符，已绑定 80 项、未绑定 8 项，不改变当前手柄方案。 | **图｜导入方案** — 只接受 C 前缀手柄方案码；校验成功后创建新的自定义方案并切换，失败时保留输入且不修改现有方案。 |
+| ![核心设置首次键鼠](./screenshots/36-core-settings.png) | ![核心设置已切至手柄](./screenshots/49-core-controller-switched.png) |
+| **图｜首次默认键鼠** — 当前模式为“键鼠按键配置”；说明区提示首次默认、切至手柄时自动备份现有键鼠设置、切换不随方案保存，并提醒保留键鼠备份码。 | **图｜已手动切至手柄** — 成功切换后的“手柄按键配置”；键鼠备份显示最近更新，说明区写明 DNF 系统按键固定为默认键位、后续打开无需重复切换。 |
+
+| 导入方案备份 | 首次启动确认 |
+| :---: | :---: |
+| ![导入方案弹窗](./screenshots/14-import-code.png) | ![首次启动确认](./screenshots/34-first-run-prompt.png) |
+| **图｜导入方案** — 只接受 C 前缀手柄方案码；校验成功后创建新的自定义方案并切换，失败时保留输入且不修改现有方案。 | **图｜首次启动确认** — 全新本机配置首次打开时的教程确认；选择“打开”进入七步向导，“关闭”只标记已读并进入主界面。 |
 
 ### 2.4 新手向导
 
@@ -76,7 +81,7 @@
 | ![新手向导第一步](./screenshots/35-guide-active.png) | ![新手向导第七步](./screenshots/44-guide-save-step.png) |
 | **图｜第 01 步** — 蒙版高亮顶栏“核心设置”，提示先备份键鼠方案；提示框右上角可关闭，右下角进入下一步。 | **图｜第 07 步** — 提示框收窄并指向底部保存区，放大高亮“保存 / 保存并关闭”；关闭向导后回到打开前的页面。 |
 
-## 三、全部顶层截图清单（01–48）
+## 三、全部顶层截图清单（01–49）
 
 | 编号 | 文件 | 图片说明 |
 | :---: | --- | --- |
@@ -115,7 +120,7 @@
 | 33 | [33-scene-xbox.png](./screenshots/33-scene-xbox.png) | Xbox 手柄线稿下的场景预览。 |
 | 34 | [34-first-run-prompt.png](./screenshots/34-first-run-prompt.png) | 首次启动确认弹窗：打开进入七步向导，关闭则标记为已熟悉。 |
 | 35 | [35-guide-active.png](./screenshots/35-guide-active.png) | 新手向导第 01 步：先备份键鼠设置，高亮顶栏“核心设置”。 |
-| 36 | [36-core-settings.png](./screenshots/36-core-settings.png) | 核心设置弹窗：账号按键模式切换、键鼠备份状态与 K 码入口。 |
+| 36 | [36-core-settings.png](./screenshots/36-core-settings.png) | 核心设置首次打开：默认键鼠按键配置；说明区写明切换时自动备份、模式不随方案保存。 |
 | 37 | [37-rapidfire.png](./screenshots/37-rapidfire.png) | 连发默认状态：关闭、无热键、3 个连发槽位、15 Hz。 |
 | 38 | [38-rapidfire-active.png](./screenshots/38-rapidfire-active.png) | 连发开启示例：F8 热键、20 Hz、5 个槽位。 |
 | 39 | [39-screen-1080p-vs-2k.png](./screenshots/39-screen-1080p-vs-2k.png) | 1080P 与 2K 屏幕布局对比图，不是单独的界面状态。 |
@@ -128,6 +133,7 @@
 | 46 | [46-scene-background-s.png](./screenshots/46-scene-background-s.png) | 场景 S 槽：DNF 风格参照背景、HUD 与离线示意标签。 |
 | 47 | [47-scene-background-d.png](./screenshots/47-scene-background-d.png) | 场景 D 槽：作者占位背景，右下角显示可替换标签。 |
 | 48 | [48-about-creator.png](./screenshots/48-about-creator.png) | 开源与专栏弹窗：GitHub 仓库、B站专栏与“月城雪兔制作”署名。 |
+| 49 | [49-core-controller-switched.png](./screenshots/49-core-controller-switched.png) | 用户手动切至手柄后的核心设置：手柄按键配置、键鼠备份最近更新、固定 DNF 系统键位与无需重复切换说明。 |
 
 ## 四、附加图与对照图
 

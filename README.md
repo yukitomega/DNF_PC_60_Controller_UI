@@ -1,10 +1,18 @@
+<p align="center">
+  <a href="https://yukitomega.github.io/DNF_PC_60_Controller_UI/" target="_blank" rel="noopener noreferrer">
+    <img src="./assets/reference/readme-preview-badge.png" width="420" height="80" alt="▶ 一键在线预览" />
+  </a>
+</p>
+
+> **一键预览：** [点击打开在线预览](https://yukitomega.github.io/DNF_PC_60_Controller_UI/) · 推荐 Edge / Chrome · 1600×1000
+
 # 手柄映射 · DNF 手柄配置 UI 原型
 
-**版本：** V3.3.0  
-**界面版本标识：** `v3.3 Prototype`  
+**版本：** V3.4.0  
+**界面版本标识：** `v3.4 Prototype`  
 **形态：** 纯静态、可交互的高保真 Web UI 原型  
 **基准窗口：** 1440×900（兼容 1600×1000、1920×1080、2560×1440）  
-**自动化状态：** 66 / 66 项检查通过，0 个运行时 / 控制台错误
+**自动化状态：** 67 / 67 项检查通过，0 个运行时 / 控制台错误
 
 > 本项目用于评审界面设计、交互流程、字段契约与备份编码，不接入真实游戏、真实手柄、系统按键、驱动、注入或连发引擎。页面的“保存”“备份”“切换”等均为前端原型行为，不等同于实际写入。
 
@@ -22,6 +30,7 @@
 - 场景预览 ASDFGH 背景槽与可替换背景配置；
 - 面板内键盘方案备份、输入来源切换与宿主接入入口；
 - 点击左上档案卡打开的开源与专栏弹窗，包含 GitHub 仓库、B站专栏与制作署名；
+- 账号按键首次默认键鼠配置；用户点击切至手柄时自动备份键鼠设置，模式独立保存且无需重复切换；
 - 从状态、交互到页面量测、截图和回归的自检工具链。
 
 ### 界面截图速览
@@ -40,8 +49,10 @@
 | **图｜场景与扩展** — 浮层与快捷菜单设置；图中为 S 槽的 DNF 风格参照背景与 HUD，另可切换 A / D / F / G / H 槽。 | **图｜连发与调整** — 连发开关、键盘热键、八键连发池和 5–30 Hz 频率；默认状态为关闭、15 Hz。 |
 | ![震动与高级页](./screenshots/04-vibration.png) | ![开源与专栏弹窗](./screenshots/48-about-creator.png) |
 | **图｜震动与高级** — ACT12 四档强度与右摇杆鼠标模拟；高级模式默认关闭并显示锁定蒙版。 | **图｜开源与专栏弹窗** — 点击左上档案卡打开；展示 GitHub 仓库、B站专栏与“月城雪兔制作”署名。 |
+| ![核心设置默认键鼠模式](./screenshots/36-core-settings.png) | ![核心设置已手动切至手柄模式](./screenshots/49-core-controller-switched.png) |
+| **图｜核心设置（首次）** — 默认键鼠按键配置；切换按钮可用，说明区提示切换时会自动备份键鼠设置。 | **图｜核心设置（已切至手柄）** — 切换成功后的手柄模式；显示键鼠备份最近更新，并说明后续打开无需重复切换。 |
 
-以上覆盖五个工作页面和 V3.3 新增弹窗。完整截图索引、关键状态说明和全部 48 张顶层截图清单见 [SCREENSHOTS.md](./SCREENSHOTS.md)。
+以上覆盖五个工作页面、V3.3 开源与专栏弹窗和 V3.4 核心设置两种模式。完整截图索引、关键状态说明和全部 49 张顶层截图清单见 [SCREENSHOTS.md](./SCREENSHOTS.md)。
 
 ## 二、快速开始
 
@@ -167,12 +178,17 @@ styles.css            主题、布局、组件、响应式与动画
 ## 五、核心设置与输入来源
 
 - “核心设置”入口位于“全局设置”与“手柄类型”之间。
-- 弹窗管理账号按键模式：手柄按键配置 / 键鼠按键配置。
-- 键鼠备份码生成、导入与刷新均在弹窗内完成；切换模式前要求已有键鼠备份。
+- 弹窗管理账号按键模式：首次打开默认“键鼠按键配置”。
+- 用户点击“切至手柄按键配置”时，先自动备份当前键鼠设置并刷新 K 前缀备份码与更新时间，再切换到“手柄按键配置”；切回键鼠前仍要求已有键鼠备份。
+- 账号按键模式在首次手动切换后独立持久化：后续打开或刷新保持上次选择，不需要重复点击；不随当前手柄方案、5 个自定义方案、C 码或 K 码保存，也不标记方案未保存。
+- 手柄按键配置下，DNF 内系统按键固定为默认键位，完整 65 行依据见 [FEATURES.md](./FEATURES.md) 第 15 节与仓库中的 `DNF_快捷键映射.csv`。
+- 键鼠备份码生成、导入与刷新均在弹窗内完成。
 - 核心弹窗只保留右上角 × 关闭；点击遮罩与按 Esc 不关闭该弹窗。
+- 弹窗内说明区会简洁提示“首次默认键鼠、切换时自动备份、模式不随方案保存、请保留键鼠备份码”；手柄模式下提示系统按键固定为默认键位及后续无需重复切换。
 - 输入自动切换提示只属于游戏运行画面，不显示在配置中心弹窗中。
 - 宿主可通过 `window.__DNF_PROTOTYPE__.handleGameInputDevice("controller" | "keyboard")` 或 `dnf-input-device` 事件模拟输入来源切换。
-- 切换仅更新界面与本地偏好，不进入当前手柄方案、不标记未保存。
+- 首次手动切换前，宿主的手柄输入事件不能代替用户完成启用；完成首次手动切换后，宿主输入事件可沿用同一模式切换入口。
+- 切换仅更新界面与独立偏好，不进入当前手柄方案、不标记未保存。正式游戏端需把模式、键鼠备份与手柄配置随账号 / 游戏存档保存，并按 [FEATURES.md](./FEATURES.md) 第 15 节实现固定 DNF 系统键位、原子切换与失败回滚。
 
 ## 六、工程结构
 
@@ -194,12 +210,14 @@ styles.css            主题、布局、组件、响应式与动画
 ├─ FEATURES.md                 功能文档
 ├─ SCREENSHOTS.md              界面截图索引与逐图说明
 ├─ CHANGELOG.md                更新日志
-├─ RELEASE-NOTES-v3.3.0.md     当前版本 GitHub Release 说明
+├─ VERSION-HISTORY.md          十四次版本化修改对照
+├─ RELEASE-NOTES-v3.4.0.md     当前版本 GitHub Release 说明
+├─ DNF_快捷键映射.csv           65 行 DNF 固定系统按键数据源
 ├─ HANDOFF-SPEC.md             开发交接与宿主接入说明
 ├─ REFERENCE-BACKGROUNDS.md    背景槽与作者替换说明
 ├─ assets/
 │  ├─ controllers/             三套手柄线稿与素材说明
-│  ├─ reference/               DNF 风格参照与作者背景 SVG
+│  ├─ reference/               DNF 风格参照、作者背景 SVG 与 75 键盘固定键位要求图
 │  └─ sources/                 设计过程参考素材
 ├─ screenshots/                界面 / 状态截图、局部放大图、原生屏幕源图
 ├─ overview.html / 00-overview.png / screen-compare.html
@@ -223,7 +241,7 @@ styles.css            主题、布局、组件、响应式与动画
 | `dnf.nativeMapping` | 原生映射偏好，`1` / `0` |
 | `dnf.guideSeen` | 首次教程是否已确认，`1` 表示已确认 |
 | `dnf.quickPhrases` | 快捷语数组，固定 4 项 |
-| `dnf.coreSwitch` | 账号按键模式、键鼠备份状态、更新时间与 K 码 |
+| `dnf.coreSwitch` | 账号按键模式、首次手动切换确认、键鼠备份状态、更新时间与 K 码 |
 | `dnf.keyboardScheme` | 88 项键鼠动作的键位数组 |
 
 完整字段与枚举定义见 [schema.json](./schema.json)。回归脚本还会检查设计 Token、字段结构、备份码往返、类型隔离与关键界面尺寸。
@@ -238,9 +256,9 @@ node tools\capture.mjs
 ```
 
 - `build-audit`：生成快捷键表与动作核对文档。
-- `verify`：CDP 驱动的交互 / 静态契约检查；当前 **66 / 66 通过**。
+- `verify`：CDP 驱动的交互 / 静态契约检查；当前 **67 / 67 通过**。
 - `measure`：1440×900 下五页布局溢出检查。
-- `capture`：生成 47 张界面 / 状态截图、局部放大图、原生屏幕源图、对比图与总览图。
+- `capture`：生成 48 张界面 / 状态截图、局部放大图、原生屏幕源图、对比图与总览图。
 
 脚本需要本机已安装 Edge / Chrome。可通过 `--browser`、`--target-marker` 调整当前机器的浏览器路径与目标页，不需要额外 npm 依赖。此流程只描述本地验证，不代表真实设备或游戏端测试。
 
@@ -263,7 +281,7 @@ node tools\capture.mjs
 
 原型专用提示与正式程序删除清单见 [HANDOFF-SPEC.md §14](./HANDOFF-SPEC.md)。
 
-详见 [FEATURES.md](./FEATURES.md) 的功能规则、[SCREENSHOTS.md](./SCREENSHOTS.md) 的截图说明、[CHANGELOG.md](./CHANGELOG.md) 的版本过程、[RELEASE-NOTES-v3.3.0.md](./RELEASE-NOTES-v3.3.0.md) 的当前版本发布说明与 [schema.json](./schema.json) 的数据契约。
+详见 [FEATURES.md](./FEATURES.md) 的功能规则与第 15 节游戏端实现规格、[SCREENSHOTS.md](./SCREENSHOTS.md) 的截图说明、[CHANGELOG.md](./CHANGELOG.md) 的版本过程、[VERSION-HISTORY.md](./VERSION-HISTORY.md) 的版本对照、[RELEASE-NOTES-v3.4.0.md](./RELEASE-NOTES-v3.4.0.md) 的当前版本发布说明与 [schema.json](./schema.json) 的数据契约。
 
 ## 十、许可
 

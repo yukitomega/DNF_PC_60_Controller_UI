@@ -90,7 +90,8 @@ const shots = [
   { file: "45-keyboard-backup-code.png", query: "demo=keyboard-backup-code&shot=1" },
   { file: "46-scene-background-s.png", query: "page=scene&reference=S&shot=1" },
   { file: "47-scene-background-d.png", query: "page=scene&reference=D&shot=1" },
-  { file: "48-about-creator.png", query: "demo=about-creator&shot=1" }
+  { file: "48-about-creator.png", query: "demo=about-creator&shot=1" },
+  { file: "49-core-controller-switched.png", query: "demo=core-settings-controller&shot=1" }
 ];
 
 async function capture(shot) {

@@ -1,4 +1,4 @@
-/* Automated interaction test for the V3.3 prototype.
+/* Automated interaction test for the V3.4 prototype.
  * Uses Edge/Chrome DevTools Protocol via Node's built-in WebSocket/fetch.
  * Usage:
  *   node tools/verify.mjs [--browser <path>] [--target-marker <text>] [--port <n>]
@@ -450,7 +450,7 @@ try {
       };
     })()`);
     assert(info.page === "mapping", "Expected the mapping page");
-    assert(info.version === "3.3.0", "Prototype version should be 3.3.0, got " + info.version);
+    assert(info.version === "3.4.0", "Prototype version should be 3.4.0, got " + info.version);
     assert(info.photo === "assets/controllers/playstation.png" && info.photoLoaded, "Line-art PNG should load");
     assert(info.hotspots === 17, "Expected 17 hotspots, got " + info.hotspots);
     assert(info.callouts === 8 && info.lines === 8, "New default town should show its 8 callouts and 8 lines");
@@ -480,7 +480,7 @@ try {
     assert(info.saveStatus === "已保存", "Initial status should be saved");
     assert(info.engineSelect === false, "A: the topbar 引擎模式 select must be removed");
     assert(info.brandName === "手柄映射" && info.brandSub === "" && info.brandAria === "手柄映射" && info.brandText === "手柄映射" && !info.brandText.includes("图形化配置中心") && !info.brandText.includes("SuperDNF") && !info.brandText.includes("月城雪兔"), "V3.2: the brand area must show only 手柄映射, with no 图形化配置中心 subtitle and a matching aria-label; got " + JSON.stringify({ brandName: info.brandName, brandSub: info.brandSub, brandAria: info.brandAria, brandText: info.brandText }));
-    assert(info.footerName === "YUKITO" && info.footerVersion === "v3.3 Prototype", "V3.0: the sidebar footer must read YUKITO on the left and v3.3 Prototype on the right; got " + info.footerName + " / " + info.footerVersion);
+    assert(info.footerName === "YUKITO" && info.footerVersion === "v3.4 Prototype", "V3.0: the sidebar footer must read YUKITO on the left and v3.4 Prototype on the right; got " + info.footerName + " / " + info.footerVersion);
     assert(info.deviceSelect && info.topbarLabels.includes("手柄类型"), "V2.0 rollback: the topbar must restore the 手柄类型 selector and its label; got " + info.topbarLabels.join(","));
     assert(info.schemeTag === false && !/\\bV2\\b/.test(info.schemeCardText), "F: the V2 badge must be removed from the sidebar profile card; got " + info.schemeCardText);
     assert(info.dirtyDot === false, "V1.20: the bright yellow unsaved dot must be removed from the profile card");
@@ -558,7 +558,7 @@ try {
     assert(glyphByText["△"] && glyphByText["□"] && glyphByText["○"] && glyphByText["×"], "Mapping callouts must expose △ □ ○ × glyphs; got " + JSON.stringify(calloutGlyphs.glyphs));
     assert(glyphByText["△"].fontSize === 18.7 && glyphByText["□"].fontSize === 14.3 && glyphByText["×"].fontSize === 17.05 && glyphByText["○"].fontSize === 11, "V2.8: callout glyphs keep the 34:26:18:31 optical proportions except ○, which is clamped to the 11px minimum font floor; got " + JSON.stringify(calloutGlyphs.glyphs));
     assert(glyphByText["△"].transform === "matrix(1, 0, 0, 1, 1.1, 1.1)" && glyphByText["□"].transform === "matrix(1, 0, 0, 1, 0, -1.1)" && glyphByText["○"].transform === "matrix(0.9, 0, 0, 0.9, 0, 0)" && glyphByText["×"].transform === "none", "V2.8: ○ is optically compensated at scale(0.9) after reaching the 11px floor; △/□ nudges and × remain unchanged; got " + JSON.stringify(calloutGlyphs.glyphs));
-    return `v3.3.0 · profile-card / open-source-dialog release · narrow sidebar ${info.sidebarWidth}px / page ${info.pageWidth}px · no yellow dot · default backup code ${info.defaultCode.length} chars · 88 functions in 12 + 4 top-level entries`;
+    return `v3.4.0 · keyboard-first account switch release · narrow sidebar ${info.sidebarWidth}px / page ${info.pageWidth}px · no yellow dot · default backup code ${info.defaultCode.length} chars · 88 functions in 12 + 4 top-level entries`;
   });
 
   await step("C/E 游戏动作：88 项库完整，顶层为 12 个单项 + 4 个集合，系统功能 41 项", async () => {
@@ -3933,7 +3933,7 @@ try {
       .slice(0, 16)
       .toUpperCase();
     assert(
-    audit.includes("**产物版本：** V3.3.0") && audit.includes(`sha256:${digest}`),
+      audit.includes("**产物版本：** V3.4.0") && audit.includes(`sha256:${digest}`),
       `ACTION-AUDIT.md must carry the generator version and current data digest sha256:${digest}`
     );
     return `imports resolve; --browser/EDGE_PATH/BROWSER_PATH and --target-marker supported; adapter script order verified; audit digest ${digest}`;
@@ -4084,7 +4084,7 @@ try {
     return "invalid code and 5/5 slot limit both preserve textarea value and keep modal open";
   });
 
-  await step("本轮 01：核心设置使用 K/C 前缀备份码，无输入演示区，默认手柄与游戏内输入联动", async () => {
+  await step("本轮 01：核心设置使用 K/C 前缀备份码，无输入演示区，默认键鼠与游戏内输入联动", async () => {
     await evaluate("localStorage.removeItem('dnf.coreSwitch'); localStorage.removeItem('dnf.keyboardScheme')");
     await send("Page.navigate", { url: indexUrl });
     await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
@@ -4112,7 +4112,7 @@ try {
     })()`);
     assert(placement.titleBeforeCore && placement.coreBeforeDevice && placement.order.indexOf('coreSettingsBtn') === placement.order.indexOf('global-title') + 1, "核心设置 must be the first interactive item, directly after 全局设置 and before 手柄类型; got " + JSON.stringify(placement.order));
     assert(!placement.topbarOverflow && placement.guide.left < placement.temp.left && placement.temp.left - placement.guide.right <= 12 && placement.guide.top >= 0, "新手向导 must sit immediately left of 临时保存 without pushing the topbar off-window; got " + JSON.stringify(placement));
-    assert(placement.guideText === "新手向导" && placement.coreCopy.includes("核心设置") && placement.coreMode === "controller" && placement.modeLabel.includes("手柄按键"), "Core settings entry and guide button must expose their initial labels; got " + JSON.stringify(placement));
+    assert(placement.guideText === "新手向导" && placement.coreCopy.includes("核心设置") && placement.coreMode === "keyboard" && placement.modeLabel.includes("键鼠按键"), "Core settings entry and guide button must expose the initial keyboard-mode labels; got " + JSON.stringify(placement));
 
     const bootInfo = await evaluate(`(() => {
       const p = window.__DNF_PROTOTYPE__;
@@ -4129,10 +4129,10 @@ try {
         controllerCode,
         controllerPrefix: controllerCode.charAt(0),
         controllerLength: controllerCode.length,
-        storedControllerMode: JSON.parse(localStorage.getItem('dnf.coreSwitch') || '{}').mode
+        storedMode: JSON.parse(localStorage.getItem('dnf.coreSwitch') || '{}').mode
       };
     })()`);
-    assert(bootInfo.mode === "controller" && bootInfo.storedControllerMode === "controller", "The settings entry must still default to controller mode; got " + JSON.stringify(bootInfo));
+    assert(bootInfo.mode === "keyboard" && bootInfo.storedMode === "keyboard", "A fresh settings entry must default to keyboard mode; got " + JSON.stringify(bootInfo));
     assert(bootInfo.keyboardPrefix === "K" && bootInfo.keyboardLength > 0 && bootInfo.keyboardLength <= 200 && bootInfo.keyboardLength < 64 && bootInfo.storedKeyboardCode === bootInfo.keyboardCode && bootInfo.boundCount === 80 && bootInfo.schemeCount === 88, "Keyboard backup must be born as a short K-prefixed code for 88 actions (80 bound) and persist its metadata; got " + JSON.stringify(bootInfo));
     assert(bootInfo.controllerPrefix === "C" && bootInfo.controllerLength > 0 && bootInfo.controllerLength <= 200, "Controller scheme backup code must use the C prefix and stay within 200 chars; got " + JSON.stringify(bootInfo));
 
@@ -4160,9 +4160,9 @@ try {
         inputSwitchCopy: (root.textContent || '').includes("输入自动切换") || (root.textContent || '').includes("当前输入：")
       };
     })()`);
-    assert(modal.title === "账号游戏系统按键一键切换（键鼠 ↔ 手柄）" && modal.ops.length === 5 && modal.ops.map((item) => item.text).join("|") === "切至手柄按键配置|切回键鼠按键配置|生成键鼠备份码|导入键鼠备份码|刷新" && modal.ops[0].disabled && !modal.ops[1].disabled && !modal.ops[2].disabled && !modal.ops[3].disabled && !modal.ops[4].disabled, "Core modal must expose the five actions with the new keyboard backup-code labels and safe enablement; got " + JSON.stringify(modal));
-    assert(modal.modeFont >= 20 && modal.modeValue === "手柄按键配置" && modal.modeLabels === 1 && modal.accountLabels === 0 && !modal.statusGrid && modal.backupStrip && modal.backupStripText.includes("键鼠方案备份") && modal.backupStripText.includes("初始备份") && modal.backupCodeReady && modal.backupCodeText.includes("K 前缀") && modal.backupCodeText.includes("键鼠备份码") && modal.backupCodeText.includes("字符"), "Core modal must show the current mode, a K-prefixed keyboard backup summary and no duplicate account/mode cards; got " + JSON.stringify(modal));
-    assert(modal.help.includes("核心用途是备份键鼠方案") && modal.help.includes("键鼠备份码以 K 开头") && modal.help.includes("手柄方案备份码以 C 开头"), "Core modal help must foreground keyboard backup and make the C/K type distinction visible; got " + JSON.stringify(modal));
+    assert(modal.title === "账号游戏系统按键一键切换（键鼠 ↔ 手柄）" && modal.ops.length === 5 && modal.ops.map((item) => item.text).join("|") === "切至手柄按键配置|切回键鼠按键配置|生成键鼠备份码|导入键鼠备份码|刷新" && !modal.ops[0].disabled && modal.ops[1].disabled && !modal.ops[2].disabled && !modal.ops[3].disabled && !modal.ops[4].disabled, "Core modal must expose the five actions with keyboard-first safe enablement; got " + JSON.stringify(modal));
+    assert(modal.modeFont >= 20 && modal.modeValue === "键鼠按键配置" && modal.modeLabels === 1 && modal.accountLabels === 0 && !modal.statusGrid && modal.backupStrip && modal.backupStripText.includes("键鼠方案备份") && modal.backupStripText.includes("初始备份") && modal.backupCodeReady && modal.backupCodeText.includes("K 前缀") && modal.backupCodeText.includes("键鼠备份码") && modal.backupCodeText.includes("字符"), "Core modal must show keyboard mode by default, a K-prefixed keyboard backup summary and no duplicate account/mode cards; got " + JSON.stringify(modal));
+    assert(modal.help.includes("首次打开默认为键鼠按键配置") && modal.help.includes("自动备份现有键鼠设置") && modal.help.includes("不随方案保存") && modal.help.includes("保留键鼠备份码"), "Core modal help must explain the keyboard default, automatic backup and scheme-independent persistence; got " + JSON.stringify(modal));
     assert(!modal.hasInputMonitor && modal.inputButtonCount === 0 && modal.inputOps === 0 && !modal.inputSwitchCopy, "The settings modal must not show the in-game-only input auto-switch prompt, status or simulation controls; got " + JSON.stringify(modal));
 
     const backupBefore = await evaluate("window.__DNF_PROTOTYPE__.state.coreSwitch.keyboardBackupUpdatedAt || 0");
@@ -4191,7 +4191,7 @@ try {
     })()`);
     assert(generated.title === "备份键鼠方案" && generated.readOnly && generated.prefix === "K" && generated.length > 0 && generated.length <= 200 && generated.length < 64, "Generating the keyboard backup must open a readable, compact K-prefixed code dialog; got " + JSON.stringify(generated));
     assert(generated.body.includes("K 前缀") && generated.body.includes("跨账号") && generated.body.includes("跨机器") && generated.body.includes("不通用") && generated.body.includes("88 项") && generated.body.includes("已绑定 80 项"), "Keyboard backup dialog must explain K prefix, cross-account/machine sharing, 88 bindings and C-code incompatibility; got " + JSON.stringify(generated));
-    assert(generated.stateCode === generated.code && generated.storedCode === generated.code && generated.updatedAt > Number(backupBefore || 0) && generated.storedUpdatedAt === generated.updatedAt && generated.mode === "controller" && JSON.stringify(generated.decoded) === JSON.stringify(generated.live) && !generated.dirty, "Keyboard backup generation must persist its code/time, round-trip the current layout and leave mode/scheme untouched; got " + JSON.stringify(generated));
+    assert(generated.stateCode === generated.code && generated.storedCode === generated.code && generated.updatedAt > Number(backupBefore || 0) && generated.storedUpdatedAt === generated.updatedAt && generated.mode === "keyboard" && JSON.stringify(generated.decoded) === JSON.stringify(generated.live) && !generated.dirty, "Keyboard backup generation must persist its code/time, round-trip the current layout and leave keyboard mode/scheme untouched; got " + JSON.stringify(generated));
 
     await click('.modal-footer [data-op="close-modal"]');
     await waitFor(async () => evaluate("!document.querySelector('.modal-root')?.classList.contains('is-open')"));
@@ -4213,7 +4213,7 @@ try {
       const p = window.__DNF_PROTOTYPE__;
       return { error: document.querySelector('#keyboardImportError')?.textContent || '', value: document.querySelector('#keyboardImportCode')?.value || '', open: document.querySelector('.modal-root')?.classList.contains('is-open'), mode: p.state.coreSwitch.mode, scheme: p.state.keyboardScheme.slice(), code: p.state.coreSwitch.keyboardBackupCode, customs: p.getCustomSchemes().length, activeId: p.state.activeSchemeId };
     })()`);
-    assert(wrongTypeInKeyboard.error.includes("手柄方案备份码（C 开头）") && wrongTypeInKeyboard.error.includes("方案管理") && wrongTypeInKeyboard.value === controllerCode && wrongTypeInKeyboard.open && wrongTypeInKeyboard.mode === "controller" && JSON.stringify(wrongTypeInKeyboard.scheme) === JSON.stringify(beforeKeyboardImport.scheme) && wrongTypeInKeyboard.code === beforeKeyboardImport.code && wrongTypeInKeyboard.customs === beforeKeyboardImport.customs && wrongTypeInKeyboard.activeId === beforeKeyboardImport.activeId, "Pasting a C-prefixed controller code into keyboard import must identify the other type, preserve the text and change no scheme; got " + JSON.stringify(wrongTypeInKeyboard));
+    assert(wrongTypeInKeyboard.error.includes("手柄方案备份码（C 开头）") && wrongTypeInKeyboard.error.includes("方案管理") && wrongTypeInKeyboard.value === controllerCode && wrongTypeInKeyboard.open && wrongTypeInKeyboard.mode === "keyboard" && JSON.stringify(wrongTypeInKeyboard.scheme) === JSON.stringify(beforeKeyboardImport.scheme) && wrongTypeInKeyboard.code === beforeKeyboardImport.code && wrongTypeInKeyboard.customs === beforeKeyboardImport.customs && wrongTypeInKeyboard.activeId === beforeKeyboardImport.activeId, "Pasting a C-prefixed controller code into keyboard import must identify the other type, preserve the text and change no scheme; got " + JSON.stringify(wrongTypeInKeyboard));
 
     const customCode = await evaluate(`(() => {
       const p = window.__DNF_PROTOTYPE__;
@@ -4232,7 +4232,7 @@ try {
     await click('[data-op="do-import-keyboard-backup"]');
     await waitFor(async () => evaluate("(document.querySelector('#keyboardImportError')?.textContent || '').includes('校验失败')"));
     const tamperedKeyboard = await evaluate(`(() => { const p = window.__DNF_PROTOTYPE__; return { error: document.querySelector('#keyboardImportError')?.textContent || '', open: document.querySelector('.modal-root')?.classList.contains('is-open'), scheme: JSON.stringify(p.state.keyboardScheme), code: p.state.coreSwitch.keyboardBackupCode, mode: p.state.coreSwitch.mode }; })()`);
-    assert(tamperedKeyboard.error.includes("校验失败") && tamperedKeyboard.open && tamperedKeyboard.scheme === JSON.stringify(customCode.original) && tamperedKeyboard.code === beforeKeyboardImport.code && tamperedKeyboard.mode === "controller", "A tampered K code must fail its checksum and leave the live keyboard scheme and mode untouched; got " + JSON.stringify(tamperedKeyboard));
+    assert(tamperedKeyboard.error.includes("校验失败") && tamperedKeyboard.open && tamperedKeyboard.scheme === JSON.stringify(customCode.original) && tamperedKeyboard.code === beforeKeyboardImport.code && tamperedKeyboard.mode === "keyboard", "A tampered K code must fail its checksum and leave the live keyboard scheme and mode untouched; got " + JSON.stringify(tamperedKeyboard));
     await setInput("#keyboardImportCode", customCode.code, "input");
     await click('[data-op="do-import-keyboard-backup"]');
     await waitFor(async () => evaluate("!document.querySelector('.modal-root')?.classList.contains('is-open') && window.__DNF_PROTOTYPE__.state.coreSwitch.mode === 'keyboard'"));
@@ -4278,17 +4278,29 @@ try {
         toast: document.querySelector('.toast')?.textContent || ''
       };
     })()`);
-    assert(persisted.mode === "controller" && persisted.storedMode === "controller" && persisted.topMode === "controller" && persisted.topLabel.includes("手柄按键") && !persisted.dirty && !persisted.coreInSnapshot && JSON.stringify(persisted.snapshotKeys) === JSON.stringify(["engine", "layers", "rapidFire", "scene", "vibration", "wheel"]), "Opening the controller settings must default to controller mode again, announce it and stay outside the scheme snapshot; got " + JSON.stringify(persisted));
-    assert(JSON.stringify(persisted.scheme) === JSON.stringify(customCode.customized) && JSON.stringify(persisted.storedScheme) === JSON.stringify(customCode.customized) && persisted.storedCode.startsWith("K") && persisted.storedCode === imported.code && persisted.storedUpdatedAt === imported.updatedAt, "The imported keyboard layout, K code and timestamp must survive the default-controller reload; got " + JSON.stringify(persisted));
-    assert(persisted.toast.includes("手柄设置默认") && persisted.toast.includes("手柄按键配置"), "Defaulting to controller on entry must still tell the player; got " + JSON.stringify(persisted));
+    assert(persisted.mode === "keyboard" && persisted.storedMode === "keyboard" && persisted.topMode === "keyboard" && persisted.topLabel.includes("键鼠按键") && !persisted.dirty && !persisted.coreInSnapshot && JSON.stringify(persisted.snapshotKeys) === JSON.stringify(["engine", "layers", "rapidFire", "scene", "vibration", "wheel"]), "Reloading must preserve the saved keyboard mode and keep it outside the scheme snapshot; got " + JSON.stringify(persisted));
+    assert(JSON.stringify(persisted.scheme) === JSON.stringify(customCode.customized) && JSON.stringify(persisted.storedScheme) === JSON.stringify(customCode.customized) && persisted.storedCode.startsWith("K") && persisted.storedCode === imported.code && persisted.storedUpdatedAt === imported.updatedAt, "The imported keyboard layout, K code and timestamp must survive the keyboard-mode reload; got " + JSON.stringify(persisted));
+    assert(!persisted.toast.includes("手柄设置默认"), "Reloading must not force a default mode switch or announce one; got " + JSON.stringify(persisted));
 
+    await evaluate("window.dispatchEvent(new CustomEvent('dnf-input-device', { detail: { source: 'controller' } }))");
+    await waitFor(async () => evaluate("(document.querySelector('.toast')?.textContent || '').includes('首次使用请先在核心设置点击')"));
+    const blockedHost = await evaluate(`(() => ({ mode: window.__DNF_PROTOTYPE__.state.coreSwitch.mode, activated: window.__DNF_PROTOTYPE__.state.coreSwitch.controllerActivated, toast: document.querySelector('.toast')?.textContent || '' }))()`);
+    assert(blockedHost.mode === "keyboard" && blockedHost.activated === false && blockedHost.toast.includes("首次使用请先在核心设置点击") && blockedHost.toast.includes("切至手柄按键配置"), "A controller input event must not bypass the first manual controller switch; got " + JSON.stringify(blockedHost));
+    await click("#coreSettingsBtn");
+    await waitFor(async () => evaluate("document.querySelector('.modal-root.is-open') && (document.querySelector('#modalTitle')?.textContent || '').includes('账号游戏系统按键一键切换')"));
+    await click('[data-op="core-switch-controller"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.coreSwitch.mode === 'controller' && window.__DNF_PROTOTYPE__.state.coreSwitch.controllerActivated === true"));
+    await click(".modal-close");
+    await waitFor(async () => evaluate("!document.querySelector('.modal-root')?.classList.contains('is-open')"));
     await evaluate("window.dispatchEvent(new CustomEvent('dnf-input-device', { detail: { source: 'keyboard' } }))");
     await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.coreSwitch.mode === 'keyboard' && (document.querySelector('.toast')?.textContent || '').includes('检测到键鼠输入')"));
     const hostKeyboard = await evaluate(`(() => { const p = window.__DNF_PROTOTYPE__; return { mode: p.state.coreSwitch.mode, topLabel: document.querySelector('#coreSettingsState')?.textContent.trim() || '', scheme: p.state.keyboardScheme, toast: document.querySelector('.toast')?.textContent || '', dirty: p.state.dirty }; })()`);
     assert(hostKeyboard.mode === "keyboard" && hostKeyboard.topLabel.includes("键鼠按键") && JSON.stringify(hostKeyboard.scheme) === JSON.stringify(customCode.customized) && hostKeyboard.toast.includes("已自动切换至「键鼠按键配置」") && !hostKeyboard.dirty, "An in-game controller-to-keyboard input event must switch mode, preserve the imported keyboard layout and announce it; got " + JSON.stringify(hostKeyboard));
     await evaluate("window.dispatchEvent(new CustomEvent('dnf-input-device', { detail: { source: 'controller' } }))");
     await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.coreSwitch.mode === 'controller' && (document.querySelector('.toast')?.textContent || '').includes('检测到手柄输入')"));
-    return "核心设置 first after 全局设置 and before 手柄类型; no in-game-only input prompt or simulation controls in settings; keyboard backup is a 21-char K-prefixed code (C is controller), generated in controller mode, round-tripped, tamper-rejected, wrong C-code rejected with redirect, valid K code imported from another layout, persisted as keyboard scheme, and assigned to keyboard mode; reload defaults controller, keeps the imported K code/layout, and host input events still switch with announcements; scheme snapshot and dirty untouched";
+    const hostController = await evaluate(`(() => { const p = window.__DNF_PROTOTYPE__; return { mode: p.state.coreSwitch.mode, topLabel: document.querySelector('#coreSettingsState')?.textContent.trim() || '', scheme: p.state.keyboardScheme, toast: document.querySelector('.toast')?.textContent || '', dirty: p.state.dirty, backupUpdatedAt: p.state.coreSwitch.keyboardBackupUpdatedAt, code: p.state.coreSwitch.keyboardBackupCode }; })()`);
+    assert(hostController.mode === "controller" && hostController.topLabel.includes("手柄按键") && JSON.stringify(hostController.scheme) === JSON.stringify(customCode.customized) && hostController.toast.includes("已自动切换至「手柄按键配置」") && !hostController.dirty && hostController.backupUpdatedAt > 0 && hostController.code && hostController.code.startsWith("K"), "After the first manual switch, a controller input event may switch to controller mode and keep the keyboard backup; got " + JSON.stringify(hostController));
+    return "核心设置第一项位于顶栏; fresh default keyboard, keyboard-mode modal actions and backup; K code preserved; reload honors saved keyboard mode without forced switch; controller input cannot bypass first manual switch, manual switch unlocks later host input switching; scheme snapshot and dirty untouched";
   });
   await step("本轮 02：连发只保留页面重置，随方案保存自动生效，8 键池与键盘热键可用", async () => {
     await evaluate("localStorage.removeItem('dnf.rapidFire')");
@@ -4993,7 +5005,7 @@ try {
       rapidNav: document.querySelector('[data-page="rapidfire"] .nav-copy small')?.textContent.trim() || '',
       wheelCredit: Boolean(document.querySelector('.stick-head .credit-badge'))
     }))()`);
-    assert(release.version === "3.3.0" && release.footer === "v3.3 Prototype" && release.rapidNav === "连发设置 · 频率重置" && !release.wheelCredit, "V2.7 regression in V3.0: version 3.3.0 / v3.3 Prototype, the rapid-fire nav subtitle and the removed joystick creator credit must all be visible; got " + JSON.stringify(release));
+    assert(release.version === "3.4.0" && release.footer === "v3.4 Prototype" && release.rapidNav === "连发设置 · 频率重置" && !release.wheelCredit, "V2.7 regression in V3.0: version 3.4.0 / v3.4 Prototype, the rapid-fire nav subtitle and the removed joystick creator credit must all be visible; got " + JSON.stringify(release));
 
     await click("#coreSettingsBtn");
     await waitFor(async () => evaluate("document.querySelector('.modal-root.is-open') && (document.querySelector('#modalTitle')?.textContent || '').includes('账号游戏系统按键一键切换')"));
@@ -5180,7 +5192,7 @@ try {
     ];
     const missingDefs = requiredDefs.filter((name) => !schemaDefs[name]);
     assert(missingDefs.length === 0, "V2.8: schema.json must expose scheme/engine/layers/wheel/scene/vibration/rapidFire, C/K structures and all four error kinds; missing=" + JSON.stringify(missingDefs));
-    assert(schema.$schema === "https://json-schema.org/draft/2020-12/schema" && schema.$id === "urn:dnf-controller-prototype:schema:3.3.0" && schema["x-contract-version"] === "3.3.0", "V3.0: schema identity must be the 3.3.0 Draft 2020-12 contract; got " + JSON.stringify({ draft: schema.$schema, id: schema.$id, version: schema["x-contract-version"] }));
+    assert(schema.$schema === "https://json-schema.org/draft/2020-12/schema" && schema.$id === "urn:dnf-controller-prototype:schema:3.4.0" && schema["x-contract-version"] === "3.4.0", "V3.0: schema identity must be the 3.4.0 Draft 2020-12 contract; got " + JSON.stringify({ draft: schema.$schema, id: schema.$id, version: schema["x-contract-version"] }));
     assert(schemaDefs.referenceBackgroundSlot.enum.join(",") === "A,S,D,F,G,H" && !schemaDefs.schemeSnapshot.properties.referenceBackgroundSlot, "V2.9: referenceBackgroundSlot must enumerate the six ASDFGH preview slots and stay outside schemeSnapshot; got " + JSON.stringify(schemaDefs.referenceBackgroundSlot));
     const snapshotRequired = schemaDefs.schemeSnapshot.required;
     assert(["engine", "layers", "wheel", "scene", "vibration", "rapidFire"].every((field) => snapshotRequired.includes(field)), "V2.8: schemeSnapshot must require engine, layers, wheel, scene, vibration and rapidFire; got " + JSON.stringify(snapshotRequired));
@@ -5239,11 +5251,11 @@ try {
       };
     })()`);
     let layout = await topbarAt();
-    assert(layout.label === "账号按键 · 手柄按键" && layout.clientWidth >= layout.scrollWidth && layout.buttonText.includes("账号按键 · 手柄按键") && !layout.bodyOverflow && layout.pageOverflow === 0 && layout.navClipped === 0, "V2.8: at 1440×900 the topbar must show the full 账号按键 · 手柄按键 without ellipsis or page overflow, and no sidebar label may clip; got " + JSON.stringify(layout));
+    assert(layout.label === "账号按键 · 键鼠按键" && layout.clientWidth >= layout.scrollWidth && layout.buttonText.includes("账号按键 · 键鼠按键") && !layout.bodyOverflow && layout.pageOverflow === 0 && layout.navClipped === 0, "V2.8: at 1440×900 the topbar must show the full 账号按键 · 键鼠按键 without ellipsis or page overflow, and no sidebar label may clip; got " + JSON.stringify(layout));
     await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
     await sleep(160);
     layout = await topbarAt();
-    assert(layout.label === "账号按键 · 手柄按键" && layout.clientWidth >= layout.scrollWidth && !layout.bodyOverflow && layout.navClipped === 0, "V2.8: the default topbar label must also stay complete at 1600×1000; got " + JSON.stringify(layout));
+    assert(layout.label === "账号按键 · 键鼠按键" && layout.clientWidth >= layout.scrollWidth && !layout.bodyOverflow && layout.navClipped === 0, "V2.8: the default topbar label must also stay complete at 1600×1000; got " + JSON.stringify(layout));
     await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
     await sleep(160);
 
@@ -5358,7 +5370,7 @@ try {
     })()`);
     assert(contrast.rowColor === "rgb(251, 241, 227)" && contrast.rowBackground === "rgba(4, 10, 16, 0.76)" && contrast.keyColor === "rgb(240, 205, 152)" && contrast.eqColor === "rgb(152, 174, 196)" && contrast.emptyOpacity === 0.72 && contrast.emptyColor === "rgb(179, 194, 211)" && contrast.credits === 0 && contrast.pageOverflow === 0, "V2.8: the DNF preview's left key column must use brighter text on a darker plate, with empty rows raised from 0.42 to 0.72 opacity; got " + JSON.stringify(contrast));
 
-    return "v3.3.0 + v3.3 Prototype; topbar label fits at 1440/1600; 8 callouts fit with full-name tooltips; 基础技能 / 技能集合 / pinyin search works; six rapid ticks and no meter, custom 18 Hz; core modal neutral actions + current-use badge; click 80ms; DNF left column; stronger locked veil; YUKITO retained with 0 credit badges";
+    return "v3.4.0 + v3.4 Prototype; topbar label fits at 1440/1600; 8 callouts fit with full-name tooltips; 基础技能 / 技能集合 / pinyin search works; six rapid ticks and no meter, custom 18 Hz; core modal neutral actions + current-use badge; click 80ms; DNF left column; stronger locked veil; YUKITO retained with 0 credit badges";
   });
 
   await step("本轮 16：V2.9 向导收窄与分隔 / ASDFGH 背景槽 / 方案框间距 / 锁定蒙版", async () => {
@@ -5399,7 +5411,7 @@ try {
         layerAriaHidden: layer?.getAttribute('aria-hidden') || ''
       };
     })()`);
-    assert(reference0.version === "3.3.0" && reference0.footer === "v3.3 Prototype", "V3.0: runtime and sidebar footer must report 3.3.0 / v3.3 Prototype; got " + JSON.stringify(reference0));
+    assert(reference0.version === "3.4.0" && reference0.footer === "v3.4 Prototype", "V3.0: runtime and sidebar footer must report 3.4.0 / v3.4 Prototype; got " + JSON.stringify(reference0));
     assert(reference0.slot === "A" && reference0.dirty === false && !reference0.inSnapshot && reference0.buttons.length === 6 && reference0.buttons.every((button, index) => button.tag === "BUTTON" && button.text === expectedOrder[index] && button.title.includes(expectedOrder[index])) && reference0.buttons[0].selected && reference0.buttons[0].pressed === "true" && reference0.pickerRole === "group" && !reference0.nestedInHiddenLayer, "V2.9: ASDFGH must be six real, accessible, non-decorative slot buttons with A selected by default and not part of the scheme snapshot; got " + JSON.stringify(reference0));
     assert(!reference0.art && reference0.layerClass.includes("is-empty") && reference0.huds === 0 && reference0.tag === "A · 无背景" && reference0.layerAriaHidden === "true", "V2.9: default slot A must show no background art, no DNF HUD and the A · 无背景 tag; got " + JSON.stringify(reference0));
 
@@ -5608,7 +5620,7 @@ try {
     assert(v3Modal.title.includes("账号游戏系统按键一键切换") && v3Modal.footerCount === 0 && v3Modal.closeCount === 1 && v3Modal.closeClass === "modal-close" && v3Modal.closeOp === "close-modal" && v3Modal.focusOnClose, "V3.0: the core-settings dialog must have no modal footer and exactly one close control (the top-right ×), which receives focus; got " + JSON.stringify(v3Modal));
     assert(v3Modal.width >= 610 && v3Modal.width <= 630 && v3Modal.height > 420 && v3Modal.height <= 470 && v3Modal.paddingBottom === "16px" && v3Modal.bodyMarginTop === "8px", "V3.0: the core-settings dialog must stay compact at 1440 (about 620px wide and 446px high, 16px bottom padding, 8px body top margin); got " + JSON.stringify(v3Modal));
     assert(v3Modal.h2Font === "19px" && v3Modal.actionFont === "12px" && v3Modal.helpFont === "12px" && v3Modal.calloutFont === "12px", "V3.0: compacting the core-settings dialog must not shrink its title (19px) or action / help / callout (12px) fonts; got " + JSON.stringify(v3Modal));
-    assert(v3Modal.calloutMarker === "prototype" && v3Modal.footerMarker === "prototype-version" && v3Modal.footerVersion === "v3.3 Prototype", "V3.0: the core callout and footer prototype version must carry data-ui-only markers, with footer version v3.3 Prototype; got " + JSON.stringify(v3Modal));
+    assert(v3Modal.calloutMarker === "prototype" && v3Modal.footerMarker === "prototype-version" && v3Modal.footerVersion === "v3.4 Prototype", "V3.0: the core callout and footer prototype version must carry data-ui-only markers, with footer version v3.4 Prototype; got " + JSON.stringify(v3Modal));
 
     const coreState = () => evaluate(`(() => {
       const p = window.__DNF_PROTOTYPE__;
@@ -5672,14 +5684,14 @@ try {
       "（原型状态）",
       "场景示意 · 非实机截图",
       "作者背景槽 · 可替换图片",
-      "v3.3 Prototype",
+      "v3.4 Prototype",
       "请启用 JavaScript 以查看可交互的界面原型。",
       "不要误删"
     ];
     const missingHandoffTerms = requiredHandoffTerms.filter((term) => !handoffV3.includes(term));
     assert(missingHandoffTerms.length === 0 && handoffV3.includes("data-ui-only"), "V3.0: HANDOFF-SPEC §14 must list every prototype-only UI phrase and state that the production program must remove it; missing: " + JSON.stringify(missingHandoffTerms));
     assert(appV3.includes("界面原型：这里只模拟状态切换并保存本机偏好，不会改写真实账号、系统按键或硬件配置。") && appV3.includes("（原型模拟）") && appV3.includes("（原型状态）") && viewsV3.includes("rapidfire-prototype-note\" data-ui-only=\"prototype\"") && viewsV3.includes("dnf-ref-scale-tag\" data-ui-only=\"prototype\"") && indexV3.includes("<div class=\"noscript-note\" data-ui-only=\"prototype\">"), "V3.0: prototype-only Toast / callout / rapid-note / scene-tag / noscript copy must remain marked in source for later production removal; got " + JSON.stringify({ appCallout: appV3.includes("界面原型：这里只模拟状态切换"), toastSwitch: appV3.includes("（原型模拟）"), toastRapid: appV3.includes("（原型状态）"), rapidNoteAttr: viewsV3.includes("rapidfire-prototype-note\" data-ui-only=\"prototype\""), sceneTagAttr: viewsV3.includes("dnf-ref-scale-tag\" data-ui-only=\"prototype\""), noscriptAttr: indexV3.includes("<div class=\"noscript-note\" data-ui-only=\"prototype\">") }));
-    assert(readmeV3.includes("HANDOFF-SPEC.md §14") && (!deliveryV3 || (deliveryV3.includes("HANDOFF-SPEC.md") && deliveryV3.includes("§14"))) && historyV3.includes("3.3.0") && historyV3.includes("第 13 次"), "V3.2: README and, when present, DELIVERY-NOTES must point to the §14 production-cleanup list; VERSION-HISTORY must record 3.3.0 as the 13th modification; got " + JSON.stringify({ readme: readmeV3.includes("HANDOFF-SPEC.md §14"), delivery: !deliveryV3 || (deliveryV3.includes("HANDOFF-SPEC.md") && deliveryV3.includes("§14")), deliveryPresent: Boolean(deliveryV3), history: historyV3.includes("3.3.0") && historyV3.includes("第 13 次") }));
+    assert(readmeV3.includes("HANDOFF-SPEC.md §14") && (!deliveryV3 || (deliveryV3.includes("HANDOFF-SPEC.md") && deliveryV3.includes("§14"))) && historyV3.includes("3.4.0") && historyV3.includes("第 14 次"), "V3.2: README and, when present, DELIVERY-NOTES must point to the §14 production-cleanup list; VERSION-HISTORY must record 3.4.0 as the 14th modification; got " + JSON.stringify({ readme: readmeV3.includes("HANDOFF-SPEC.md §14"), delivery: !deliveryV3 || (deliveryV3.includes("HANDOFF-SPEC.md") && deliveryV3.includes("§14")), deliveryPresent: Boolean(deliveryV3), history: historyV3.includes("3.4.0") && historyV3.includes("第 14 次") }));
 
     return "V3.0: core dialog has exactly one top-right × close (no footer, auto-focused); backdrop and Escape do not close; 620px wide / ~446px high with 16px bottom padding and unchanged 19px title + 12px action/help/callout; all prototype-only UI phrases remain marked and HANDOFF §14 lists their mandatory production removal";
   });
@@ -5848,6 +5860,142 @@ try {
     await waitFor(async () => evaluate("!document.querySelector('.modal-root')?.classList.contains('is-open')"));
 
     return "V3.3: clicking the 月城雪兔 profile card opens a compact 开源与专栏 dialog with exact GitHub / B站专栏 links in new windows, the 月城雪兔制作 credit, one top-right ×, keyboard Enter support and no state change";
+  });
+
+  await step("本轮 20：V3.4 核心设置首次默认为键鼠模式，手动切手柄自动备份并持久化且不随方案保存", async () => {
+    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await evaluate("localStorage.clear(); sessionStorage.clear();");
+    await send("Page.navigate", { url: indexUrl + "&skipGuide=1" });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(250);
+
+    const fresh = await evaluate(`(() => {
+      const p = window.__DNF_PROTOTYPE__;
+      const core = document.querySelector('#coreSettingsBtn');
+      const stored = JSON.parse(localStorage.getItem('dnf.coreSwitch') || '{}');
+      return {
+        mode: p.state.coreSwitch.mode,
+        storedMode: stored.mode,
+        topMode: core?.dataset.mode || '',
+        topLabel: document.querySelector('#coreSettingsState')?.textContent.trim() || '',
+        toast: document.querySelector('.toast')?.textContent || '',
+        dirty: p.state.dirty,
+        customs: p.getCustomSchemes().length,
+        backup: p.state.coreSwitch.keyboardBackup,
+        code: p.state.coreSwitch.keyboardBackupCode || '',
+        backupUpdatedAt: p.state.coreSwitch.keyboardBackupUpdatedAt,
+        scheme: p.state.keyboardScheme.slice(),
+        snapshot: JSON.stringify(p.getSnapshot()),
+        hasCoreInSnapshot: Object.prototype.hasOwnProperty.call(p.getSnapshot(), 'coreSwitch')
+      };
+    })()`);
+    assert(fresh.mode === "keyboard" && fresh.storedMode === "keyboard" && fresh.topMode === "keyboard" && fresh.topLabel.includes("键鼠按键") && fresh.backup === true && fresh.code.startsWith("K") && fresh.code.length <= 200 && fresh.backupUpdatedAt === null && !fresh.dirty && fresh.customs === 0 && !fresh.toast.includes("手柄设置默认"), "V3.4: a fresh account-save state must open in keyboard mode with an initial K backup and no forced controller switch; got " + JSON.stringify(fresh));
+    assert(!fresh.hasCoreInSnapshot && JSON.stringify(fresh.snapshot).indexOf("coreSwitch") < 0, "V3.4: the account key mode must stay outside the controller scheme snapshot; got " + JSON.stringify({ hasCoreInSnapshot: fresh.hasCoreInSnapshot, snapshot: fresh.snapshot }));
+
+    await click("#coreSettingsBtn");
+    await waitFor(async () => evaluate("document.querySelector('.modal-root.is-open') && (document.querySelector('#modalTitle')?.textContent || '').includes('账号游戏系统按键一键切换')"));
+    const keyboardModal = await evaluate(`(() => {
+      const root = document.querySelector('#modalRoot');
+      return {
+        mode: root.querySelector('.core-mode b')?.textContent.trim() || '',
+        controllerDisabled: root.querySelector('[data-op="core-switch-controller"]')?.disabled,
+        keyboardDisabled: root.querySelector('[data-op="core-switch-keyboard"]')?.disabled,
+        help: root.querySelector('.core-switch-help')?.textContent.replace(/\\s+/g, ' ').trim() || '',
+        backupMeta: root.querySelector('.core-backup-meta')?.textContent.trim() || ''
+      };
+    })()`);
+    assert(keyboardModal.mode === "键鼠按键配置" && keyboardModal.controllerDisabled === false && keyboardModal.keyboardDisabled === true && keyboardModal.help.includes("首次打开默认为键鼠按键配置") && keyboardModal.help.includes("自动备份现有键鼠设置") && !keyboardModal.help.includes("DNF 内系统按键固定"), "V3.4: keyboard-mode modal must default to keyboard, offer the controller switch and explain the automatic backup; got " + JSON.stringify(keyboardModal));
+
+    const beforeSwitch = await evaluate(`(() => {
+      const p = window.__DNF_PROTOTYPE__;
+      return JSON.stringify({
+        keyboard: p.state.keyboardScheme.slice(),
+        activeId: p.state.activeSchemeId,
+        customs: p.getCustomSchemes().length,
+        dirty: p.state.dirty,
+        snapshot: p.getSnapshot(),
+        controllerCode: p.createBackupCode(),
+        backupUpdatedAt: p.state.coreSwitch.keyboardBackupUpdatedAt,
+        mode: p.state.coreSwitch.mode
+      });
+    })()`);
+    await click('[data-op="core-switch-controller"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.coreSwitch.mode === 'controller' && (document.querySelector('.toast')?.textContent || '').includes('已备份现有键鼠设置')"));
+    const switched = await evaluate(`(() => {
+      const p = window.__DNF_PROTOTYPE__;
+      const stored = JSON.parse(localStorage.getItem('dnf.coreSwitch') || '{}');
+      return {
+        mode: p.state.coreSwitch.mode,
+        storedMode: stored.mode,
+        topMode: document.querySelector('#coreSettingsBtn')?.dataset.mode || '',
+        topLabel: document.querySelector('#coreSettingsState')?.textContent.trim() || '',
+        toast: document.querySelector('.toast')?.textContent || '',
+        dirty: p.state.dirty,
+        customs: p.getCustomSchemes().length,
+        activeId: p.state.activeSchemeId,
+        keyboard: p.state.keyboardScheme.slice(),
+        snapshot: p.getSnapshot(),
+        controllerCode: p.createBackupCode(),
+        backup: p.state.coreSwitch.keyboardBackup,
+        backupUpdatedAt: p.state.coreSwitch.keyboardBackupUpdatedAt,
+        code: p.state.coreSwitch.keyboardBackupCode || '',
+        decodedKeyboard: p.decodeKeyboardBackupCode(p.state.coreSwitch.keyboardBackupCode).scheme
+      };
+    })()`);
+    const beforeSwitchObject = JSON.parse(beforeSwitch);
+    assert(switched.mode === "controller" && switched.storedMode === "controller" && switched.topMode === "controller" && switched.topLabel.includes("手柄按键") && switched.backup === true && switched.backupUpdatedAt > 0 && switched.backupUpdatedAt > Number(beforeSwitchObject.backupUpdatedAt || 0) && switched.code.startsWith("K") && JSON.stringify(switched.decodedKeyboard) === JSON.stringify(switched.keyboard), "V3.4: clicking 切至手柄按键配置 must switch to controller, refresh a real K backup of the current keyboard layout and show the backup toast; got " + JSON.stringify({ switched, beforeSwitch: beforeSwitchObject }));
+    assert(switched.toast.includes('已备份现有键鼠设置') && switched.toast.includes('无需重复切换') && switched.toast.includes('原型模拟'), "V3.4: the manual switch toast must explain that the keyboard backup was refreshed and no repeat switch is needed; got " + JSON.stringify(switched.toast));
+    assert(switched.dirty === false && switched.customs === beforeSwitchObject.customs && switched.activeId === beforeSwitchObject.activeId && JSON.stringify(switched.keyboard) === JSON.stringify(beforeSwitchObject.keyboard) && JSON.stringify(switched.snapshot) === JSON.stringify(beforeSwitchObject.snapshot) && switched.controllerCode === beforeSwitchObject.controllerCode && Object.prototype.hasOwnProperty.call(switched.snapshot, 'coreSwitch') === false, "V3.4: switching to controller must not dirty or change the controller scheme, custom schemes, C code or snapshot; got " + JSON.stringify({ switched, beforeSwitch: beforeSwitchObject }));
+
+    const controllerModal = await evaluate(`(() => {
+      const root = document.querySelector('#modalRoot');
+      return {
+        mode: root.querySelector('.core-mode b')?.textContent.trim() || '',
+        controllerDisabled: root.querySelector('[data-op="core-switch-controller"]')?.disabled,
+        keyboardDisabled: root.querySelector('[data-op="core-switch-keyboard"]')?.disabled,
+        help: root.querySelector('.core-switch-help')?.textContent.replace(/\\s+/g, ' ').trim() || '',
+        backupMeta: root.querySelector('.core-backup-meta')?.textContent.trim() || ''
+      };
+    })()`);
+    assert(controllerModal.mode === "手柄按键配置" && controllerModal.controllerDisabled === true && controllerModal.keyboardDisabled === false && controllerModal.help.includes("DNF 内系统按键固定为默认键位") && controllerModal.help.includes("现有键鼠设置已备份") && controllerModal.help.includes("无需重复切换") && controllerModal.backupMeta.includes("最近更新"), "V3.4: controller-mode modal must explain the fixed default system keys, the retained keyboard backup and the no-repeat behavior; got " + JSON.stringify(controllerModal));
+
+    await click(".modal-close");
+    await waitFor(async () => evaluate("!document.querySelector('.modal-root')?.classList.contains('is-open')"));
+    const beforeReload = await evaluate(`(() => { const p = window.__DNF_PROTOTYPE__; return JSON.stringify({ mode: p.state.coreSwitch.mode, code: p.state.coreSwitch.keyboardBackupCode, updatedAt: p.state.coreSwitch.keyboardBackupUpdatedAt, keyboard: p.state.keyboardScheme.slice() }); })()`);
+    await send("Page.navigate", { url: indexUrl + "&skipGuide=1" });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(250);
+    const afterReload = await evaluate(`(() => {
+      const p = window.__DNF_PROTOTYPE__;
+      return {
+        mode: p.state.coreSwitch.mode,
+        storedMode: JSON.parse(localStorage.getItem('dnf.coreSwitch') || '{}').mode,
+        topMode: document.querySelector('#coreSettingsBtn')?.dataset.mode || '',
+        topLabel: document.querySelector('#coreSettingsState')?.textContent.trim() || '',
+        toast: document.querySelector('.toast')?.textContent || '',
+        code: p.state.coreSwitch.keyboardBackupCode,
+        updatedAt: p.state.coreSwitch.keyboardBackupUpdatedAt,
+        keyboard: p.state.keyboardScheme.slice(),
+        dirty: p.state.dirty,
+        snapshot: p.getSnapshot()
+      };
+    })()`);
+    const beforeReloadObject = JSON.parse(beforeReload);
+    assert(afterReload.mode === "controller" && afterReload.storedMode === "controller" && afterReload.topMode === "controller" && afterReload.topLabel.includes("手柄按键") && afterReload.code === beforeReloadObject.code && afterReload.updatedAt === beforeReloadObject.updatedAt && JSON.stringify(afterReload.keyboard) === JSON.stringify(beforeReloadObject.keyboard) && !afterReload.toast.includes("手柄设置默认") && !afterReload.toast.includes("已备份现有键鼠设置"), "V3.4: after the user has switched once, reload must restore controller mode without repeating the switch or re-backing up; got " + JSON.stringify({ afterReload, beforeReload: beforeReloadObject }));
+    assert(afterReload.dirty === false && !Object.prototype.hasOwnProperty.call(afterReload.snapshot, 'coreSwitch') && JSON.stringify(afterReload.keyboard) === JSON.stringify(beforeSwitchObject.keyboard), "V3.4: the persisted account mode must not enter the scheme snapshot or alter the keyboard layout; got " + JSON.stringify(afterReload));
+
+    await click("#coreSettingsBtn");
+    await waitFor(async () => evaluate("document.querySelector('.modal-root.is-open') && (document.querySelector('#modalTitle')?.textContent || '').includes('账号游戏系统按键一键切换')"));
+    await click('[data-op="core-switch-keyboard"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.coreSwitch.mode === 'keyboard'"));
+    await click(".modal-close");
+    await waitFor(async () => evaluate("!document.querySelector('.modal-root')?.classList.contains('is-open')"));
+    await send("Page.navigate", { url: indexUrl + "&skipGuide=1" });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(220);
+    const backToKeyboard = await evaluate("({ mode: window.__DNF_PROTOTYPE__.state.coreSwitch.mode, topLabel: document.querySelector('#coreSettingsState')?.textContent.trim() || '', dirty: window.__DNF_PROTOTYPE__.state.dirty })");
+    assert(backToKeyboard.mode === "keyboard" && backToKeyboard.topLabel.includes("键鼠按键") && backToKeyboard.dirty === false, "V3.4: a deliberate switch back to keyboard must persist too without touching scheme state; got " + JSON.stringify(backToKeyboard));
+    return "V3.4: fresh default keyboard; manual controller switch auto-refreshes K backup, persists through reload without repeating, keeps mode outside scheme snapshot/C code, shows fixed-default note in controller mode, and a deliberate keyboard switch also persists";
   });
 
   await step("无运行时错误 / 控制台错误", async () => {

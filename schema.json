@@ -1,9 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:dnf-controller-prototype:schema:3.3.0",
+  "$id": "urn:dnf-controller-prototype:schema:3.4.0",
   "title": "DNF 手柄映射 UI 原型数据契约",
   "description": "机器可读类型注册表：方案快照、C/K 备份码结构、常见异常状态。通过 #/$defs/<name> 引用。本文件描述 UI 原型的数据边界，不代表真实游戏/驱动接口。",
-  "x-contract-version": "3.3.0",
+  "x-contract-version": "3.4.0",
   "$comment": "Definition registry. Validate a scheme with #/$defs/schemeSnapshot, a runtime code string with #/$defs/controllerBackupCodeString or #/$defs/keyboardBackupCodeString, a preview-slot selection with #/$defs/referenceBackgroundSlot, and use #/$defs/errorState for error payloads.",
   "$defs": {
     "referenceBackgroundSlot": {
