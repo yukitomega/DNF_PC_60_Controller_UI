@@ -24,6 +24,25 @@
 - 点击左上档案卡打开的开源与专栏弹窗，包含 GitHub 仓库、B站专栏与制作署名；
 - 从状态、交互到页面量测、截图和回归的自检工具链。
 
+### 界面截图速览
+
+> 以下均为仓库随附的 **1440×900 离线 UI 原型截图**，用于说明界面结构与交互状态，不是接入真实设备或游戏后的运行画面。图片直接引用仓库内的 `screenshots/` 目录，克隆或下载仓库后无需另行下载。
+
+![方案总览](./00-overview.png)
+
+**图｜方案总览** — 按键映射、摇杆轮盘、场景与扩展、连发与调整四个重点页面同图对照，便于快速了解整体视觉结构和页面密度。
+
+| 界面 | 界面 |
+| :---: | :---: |
+| ![按键映射页](./screenshots/01-mapping.png) | ![摇杆轮盘页](./screenshots/02-wheel.png) |
+| **图｜按键映射** — 左侧选择配置层，中间点击手柄实体键，右侧选择动作，底部确认后才写入映射。 | **图｜摇杆轮盘** — L1 / L2 / R1 / R2 四个入口，每个入口独立维护八方向功能槽与摇杆手感参数。 |
+| ![场景与扩展的 S 背景槽](./screenshots/46-scene-background-s.png) | ![连发与调整页](./screenshots/37-rapidfire.png) |
+| **图｜场景与扩展** — 浮层与快捷菜单设置；图中为 S 槽的 DNF 风格参照背景与 HUD，另可切换 A / D / F / G / H 槽。 | **图｜连发与调整** — 连发开关、键盘热键、八键连发池和 5–30 Hz 频率；默认状态为关闭、15 Hz。 |
+| ![震动与高级页](./screenshots/04-vibration.png) | ![开源与专栏弹窗](./screenshots/48-about-creator.png) |
+| **图｜震动与高级** — ACT12 四档强度与右摇杆鼠标模拟；高级模式默认关闭并显示锁定蒙版。 | **图｜开源与专栏弹窗** — 点击左上档案卡打开；展示 GitHub 仓库、B站专栏与“月城雪兔制作”署名。 |
+
+以上覆盖五个工作页面和 V3.3 新增弹窗。完整截图索引、关键状态说明和全部 48 张顶层截图清单见 [SCREENSHOTS.md](./SCREENSHOTS.md)。
+
 ## 二、快速开始
 
 直接打开 [index.html](./index.html) 即可使用，推荐 Edge / Chrome。项目不依赖构建工具、网络或字体包。
@@ -173,6 +192,7 @@ styles.css            主题、布局、组件、响应式与动画
 ├─ schema.json                 JSON Schema Draft 2020-12 数据契约
 ├─ README.md                   本说明
 ├─ FEATURES.md                 功能文档
+├─ SCREENSHOTS.md              界面截图索引与逐图说明
 ├─ CHANGELOG.md                更新日志
 ├─ RELEASE-NOTES-v3.3.0.md     当前版本 GitHub Release 说明
 ├─ HANDOFF-SPEC.md             开发交接与宿主接入说明
@@ -243,7 +263,7 @@ node tools\capture.mjs
 
 原型专用提示与正式程序删除清单见 [HANDOFF-SPEC.md §14](./HANDOFF-SPEC.md)。
 
-详见 [FEATURES.md](./FEATURES.md) 的功能规则、[CHANGELOG.md](./CHANGELOG.md) 的版本过程、[RELEASE-NOTES-v3.3.0.md](./RELEASE-NOTES-v3.3.0.md) 的当前版本发布说明与 [schema.json](./schema.json) 的数据契约。
+详见 [FEATURES.md](./FEATURES.md) 的功能规则、[SCREENSHOTS.md](./SCREENSHOTS.md) 的截图说明、[CHANGELOG.md](./CHANGELOG.md) 的版本过程、[RELEASE-NOTES-v3.3.0.md](./RELEASE-NOTES-v3.3.0.md) 的当前版本发布说明与 [schema.json](./schema.json) 的数据契约。
 
 ## 十、许可
 
@@ -251,4 +271,4 @@ node tools\capture.mjs
 
 ## 十一、文档约定
 
-本发布文档与更新日志只描述功能实现、交互规则、数据契约和交付验证流程，不记录个人身份信息、账号、机器名称或本机路径。公开界面截图与页面版本标识以随工程发布的截图和运行时文件为准。
+本发布文档与更新日志只描述功能实现、交互规则、数据契约和交付验证流程，不记录个人身份信息、账号、机器名称或本机路径。公开界面截图与页面版本标识以随工程发布的截图和运行时文件为准。图片均使用仓库相对路径，说明见 [SCREENSHOTS.md](./SCREENSHOTS.md)。
