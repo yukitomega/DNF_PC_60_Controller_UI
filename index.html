@@ -9,13 +9,13 @@
         window.location.replace("mobile.html");
       }
     </script>
-    <title>手柄映射 · 图形化配置中心</title>
+    <title>手柄映射</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
     <div class="app-shell" id="appShell">
       <header class="topbar" id="topbar">
-        <div class="brand" aria-label="手柄映射 图形化配置中心">
+        <div class="brand" aria-label="手柄映射">
           <div class="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 32 32" fill="none">
               <rect x="2.75" y="2.75" width="26.5" height="26.5" rx="8.5" fill="url(#brandFill)" stroke="rgba(244,197,126,.62)" stroke-width="1.1" />
@@ -33,7 +33,6 @@
           </div>
           <div class="brand-copy">
             <div class="brand-name">手柄映射</div>
-            <div class="brand-sub">图形化配置中心</div>
           </div>
         </div>
 
@@ -42,6 +41,14 @@
             <span class="global-step">1</span>
             <span class="global-title-copy"><b>全局设置</b><small>GLOBAL SETTINGS</small></span>
           </div>
+          <button class="core-settings-btn" id="coreSettingsBtn" type="button" aria-haspopup="dialog" aria-controls="modalRoot" title="核心设置：账号游戏系统按键一键切换（键鼠 ↔ 手柄）" aria-label="核心设置：打开账号游戏系统按键一键切换">
+            <span class="core-settings-icon" data-icon="swap"></span>
+            <span class="core-settings-copy">
+              <b>核心设置</b>
+            <small id="coreSettingsState">账号按键 · 手柄按键</small>
+            </span>
+            <span class="core-settings-arrow" data-icon="chevronRight"></span>
+          </button>
           <label class="global-field field-device">
             <span>手柄类型</span>
             <select id="deviceSelect" aria-label="手柄类型" title="手柄类型独立热保存，不随方案保存">
@@ -70,12 +77,18 @@
               <span class="switch-knob"></span>
             </button>
           </div>
-          <div class="global-temp">
-            <button class="btn btn-temp" id="tempSaveBtn" type="button">
-              <span class="btn-icon" data-icon="bookmark"></span>
-              <span>临时保存</span>
+          <div class="global-right">
+            <button class="btn btn-guide" id="guideToggleBtn" type="button" aria-pressed="false" aria-controls="guideRoot" title="开启新手向导">
+              <span class="btn-icon" id="guideToggleIcon"><span data-icon="book"></span></span>
+              <span id="guideToggleLabel">新手向导</span>
             </button>
-            <small id="tempSaveState" class="temp-state">尚未暂存草稿</small>
+            <div class="global-temp">
+              <button class="btn btn-temp" id="tempSaveBtn" type="button">
+                <span class="btn-icon" data-icon="bookmark"></span>
+                <span>临时保存</span>
+              </button>
+              <small id="tempSaveState" class="temp-state">尚未暂存草稿</small>
+            </div>
           </div>
         </div>
 
@@ -86,7 +99,7 @@
 
       <div class="workspace">
         <aside class="sidebar">
-          <div class="scheme-card">
+          <div class="scheme-card" id="profileAboutCard" role="button" tabindex="0" aria-haspopup="dialog" aria-label="月城雪兔制作 · 开源与专栏" title="点击查看开源与专栏">
             <div class="scheme-emblem" aria-hidden="true">
               <span data-icon="crescent"></span>
             </div>
@@ -100,7 +113,7 @@
           <nav class="side-nav" aria-label="主导航">
             <button class="nav-item is-active" type="button" data-page="mapping" aria-current="page">
               <span class="nav-icon"><span data-icon="gamepad"></span></span>
-              <span class="nav-copy"><b>按键映射</b><small>核心功能 · 图形化改键</small></span>
+          <span class="nav-copy"><b>按键映射</b><small>核心功能 · 改键</small></span>
               <span class="nav-arrow"><span data-icon="chevronRight"></span></span>
             </button>
             <button class="nav-item" type="button" data-page="wheel">
@@ -111,6 +124,11 @@
             <button class="nav-item" type="button" data-page="scene">
               <span class="nav-icon"><span data-icon="layers"></span></span>
               <span class="nav-copy"><b>场景与扩展</b><small>浮层预览 · 快捷菜单</small></span>
+              <span class="nav-arrow"><span data-icon="chevronRight"></span></span>
+            </button>
+            <button class="nav-item" type="button" data-page="rapidfire">
+              <span class="nav-icon"><span data-icon="bolt"></span></span>
+            <span class="nav-copy"><b>连发与调整</b><small>连发设置 · 频率重置</small></span>
               <span class="nav-arrow"><span data-icon="chevronRight"></span></span>
             </button>
             <button class="nav-item" type="button" data-page="vibration">
@@ -136,13 +154,13 @@
               </div>
             </div>
             <div class="device-backends">
-              <span>XInput</span><i></i><span>Switch Pro</span><i></i><span>DualSense</span>
+              <span>XInput</span><i></i><span>DualSense</span><i></i><span>NS Pro</span>
             </div>
           </div>
 
           <div class="sidebar-footer">
             <span>YUKITO</span>
-            <span>v2.0 Prototype</span>
+          <span data-ui-only="prototype-version">v3.3 Prototype</span>
           </div>
         </aside>
 
@@ -151,15 +169,19 @@
 
       <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="true"></div>
       <div class="modal-root" id="modalRoot"></div>
+      <div class="guide-root" id="guideRoot" aria-hidden="true"></div>
       <div class="closed-root" id="closedRoot" aria-hidden="true"></div>
     </div>
 
     <noscript>
-      <div class="noscript-note">请启用 JavaScript 以查看可交互的界面原型。</div>
+    <div class="noscript-note" data-ui-only="prototype">请启用 JavaScript 以查看可交互的界面原型。</div>
     </noscript>
-    <script src="icons.js"></script>
-    <script src="data.js"></script>
+  <script src="icons.js"></script>
+  <script src="data.js"></script>
+  <script src="reference-backgrounds.js"></script>
+  <script src="pinyin-index.js"></script>
     <script src="controllers.js"></script>
+    <script src="rapid-fire-adapter.js"></script>
     <script src="views.js"></script>
     <script src="app.js"></script>
   </body>

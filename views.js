@@ -145,11 +145,7 @@
       </div>`;
   }
 
-  function creditBadge(text, small) {
-    return `<span class="credit-badge${small ? " is-small" : ""}">◆ ${esc(text)}</span>`;
-  }
-
-  function switchButton(op, attrs, checked, label, small, extraClass) {
+function switchButton(op, attrs, checked, label, small, extraClass) {
     return `<button class="switch${small ? " switch-sm" : ""}${checked ? " is-on" : ""}${extraClass ? " " + extraClass : ""}" type="button" role="switch" aria-checked="${checked ? "true" : "false"}" aria-label="${esc(label)}" data-op="${op}" ${attrs || ""}>
       <span class="switch-knob"></span>
     </button>`;
@@ -163,10 +159,19 @@
   /* 1. Mapping page                                                     */
   /* ------------------------------------------------------------------ */
 
+  function psGlyphClass(state, label) {
+    if (state.device !== "playstation") return "";
+    return { "△": "is-ps-triangle", "□": "is-ps-square", "○": "is-ps-circle", "×": "is-ps-cross" }[label] || "";
+  }
+
   function keyChipGlyph(state, key) {
     const text = keyLabel(state, key);
     const long = text.length > 2;
-    return `<span class="key-glyph${long ? " is-long" : ""}" aria-hidden="true">${esc(text)}</span>`;
+    const faceGlyph = psGlyphClass(state, text);
+    const content = faceGlyph
+      ? `<span class="key-glyph-face ${faceGlyph}">${esc(text)}</span>`
+      : esc(text);
+    return `<span class="key-glyph${long ? " is-long" : ""}${faceGlyph ? " is-face" : ""}" aria-hidden="true">${content}</span>`;
   }
 
   function mappingStatus(state, mapping, pending) {
@@ -176,13 +181,53 @@
     return { cls: "unmapped", text: "未映射", icon: "minus" };
   }
 
+  /* Short, meaning-preserving labels for the fixed-width controller callouts.
+   * The full action name stays in the tooltip and action library. */
+  const CALLOUT_ACTION_ABBREVIATIONS = {
+    "普通攻击/决斗场准备": "普通攻击",
+    "Buff/通用": "Buff",
+    "扩展技能1": "扩展技1",
+    "扩展技能2": "扩展技2",
+    "扩展技能3": "扩展技3",
+    "扩展技能4": "扩展技4",
+    "扩展技能5": "扩展技5",
+    "扩展技能6": "扩展技6",
+    "界面隐藏/显示": "界面显隐",
+    "功能互动菜单": "功能互动",
+    "城镇地图/地下城地图": "城镇地图",
+    "关闭系统菜单/所有已开启窗口": "关闭菜单",
+    "副本/决斗技能说明": "副本说明",
+    "武器外观工坊": "武器外观",
+    "点击/确认": "点击确认",
+    "穿脱/菜单": "穿脱菜单",
+    "查看物品名称": "查看物品",
+    "好感度窗口": "好感度",
+    "主线任务窗口": "主线任务",
+    "副职业窗口": "副职业",
+    "新手教程列表": "新手教程",
+    "游戏设置窗口": "游戏设置",
+    "键盘设置窗口": "键盘设置",
+    "移动(↑)": "移动↑",
+    "移动(↓)": "移动↓",
+    "移动(←)": "移动←",
+    "移动(→)": "移动→",
+    "详细/简要技能说明": "技能说明",
+    "视频录制开启/关闭": "录制开关",
+    "深渊模式封印之门信息": "封印之门",
+    "死亡之塔暂停功能": "死亡之塔",
+    "转换角色名信息": "角色转换",
+    "地下城进展情况": "地下进度"
+  };
+
+  function calloutActionLabel(action) {
+    return CALLOUT_ACTION_ABBREVIATIONS[action.name] || action.name;
+  }
+
   function calloutMarkup(state, key, action, side, selected) {
     const kind = window.getControllerKeyKind ? window.getControllerKeyKind(key) : "center";
     const hint = `${keyLabel(state, key)} → ${action.name}`;
     const shortLabel = keyShortLabel(state, key);
-    const psGlyph = state.device === "playstation"
-      ? { "△": "is-ps-triangle", "□": "is-ps-square", "○": "is-ps-circle", "×": "is-ps-cross" }[shortLabel]
-      : "";
+    const psGlyph = psGlyphClass(state, shortLabel);
     const keyContent = psGlyph
       ? `<span class="callout-glyph ${psGlyph}">${esc(shortLabel)}</span>`
       : esc(shortLabel);
@@ -190,7 +235,7 @@
       <button class="mapping-callout side-${side} tone-${action.tone} key-kind-${kind}${selected ? " is-selected" : ""}" type="button"
               data-callout-key="${key}" data-tone="${action.tone}" title="${esc(hint)}（点击选中该按键）">
         <span class="callout-key">${keyContent}</span>
-        <span class="callout-action">${esc(action.name)}</span>
+  <span class="callout-action">${esc(calloutActionLabel(action))}</span>
       </button>`;
   }
 
@@ -256,6 +301,21 @@
         if (actionId) mappedInAnyLayer.add(actionId);
       });
     });
+    const configuredInCurrentLayer = new Set(Object.values(mappingObj).filter(Boolean));
+    const actionSearchRaw = String(state.actionSearch || "").trim();
+    const actionSearchQuery = actionSearchRaw.toLowerCase();
+    const pinyinQuery = actionSearchQuery.replace(/[^a-z0-9]/g, "");
+    const actionFilter = state.actionFilter || "all";
+    const configuredActionsInOrder = D.GENERAL_ACTIONS.filter((id) => configuredInCurrentLayer.has(id));
+    const actionMatchesSearch = (id) => {
+      if (!actionSearchRaw) return true;
+      const def = D.getAction(id);
+      if (`${id} ${def.name} ${def.meta}`.toLowerCase().includes(actionSearchQuery)) return true;
+      if (!pinyinQuery) return false;
+      const pinyin = (window.DNF_ACTION_PINYIN || {})[id];
+      if (!pinyin) return false;
+      return pinyin.full.includes(pinyinQuery) || pinyin.initials.includes(pinyinQuery);
+    };
 
     const actionTileMarkup = (id) => {
       const def = D.getAction(id);
@@ -274,17 +334,33 @@
           <span class="action-meta">${esc(def.meta)}</span>
         </button>`;
     };
-    const menuEntries = openCollection
-      ? openCollection.items.map((id) => ({ type: "action", id }))
-      : D.TOP_LEVEL_ACTIONS;
+    const filterActive = actionFilter !== "all" || actionSearchQuery.length > 0;
+    let filteredIds = null;
+    if (actionSearchQuery) {
+      filteredIds = D.GENERAL_ACTIONS.filter(actionMatchesSearch);
+      if (actionFilter === "common") filteredIds = D.COMMON_ACTIONS.filter((id) => filteredIds.includes(id));
+      if (actionFilter === "recent") filteredIds = state.recentActions.filter((id) => filteredIds.includes(id));
+      if (actionFilter === "configured") filteredIds = configuredActionsInOrder.filter((id) => filteredIds.includes(id));
+    } else if (actionFilter === "common") {
+      filteredIds = D.COMMON_ACTIONS.slice();
+    } else if (actionFilter === "recent") {
+      filteredIds = state.recentActions.slice();
+    } else if (actionFilter === "configured") {
+      filteredIds = configuredActionsInOrder.slice();
+    }
+    const menuEntries = filterActive
+      ? (filteredIds || []).map((id) => ({ type: "action", id }))
+      : openCollection
+        ? openCollection.items.map((id) => ({ type: "action", id }))
+        : D.TOP_LEVEL_ACTIONS;
     const actionTiles = menuEntries
       .map((entry) => {
         if (entry.type === "action") return actionTileMarkup(entry.id);
         const collection = D.ACTION_COLLECTIONS[entry.id];
         const selected = Boolean(currentId && collection.items.includes(currentId));
         return `
-          <button class="action-tile is-collection tone-${collection.tone}${selected ? " is-selected" : ""}" type="button"
-                  role="option" aria-selected="${selected ? "true" : "false"}" aria-haspopup="menu" data-action-collection="${collection.id}" aria-label="${esc(collection.name)}集合，打开二级菜单">
+        <button class="action-tile is-collection tone-${collection.tone}${selected ? " is-selected" : ""}" type="button"
+          role="option" aria-selected="${selected ? "true" : "false"}" aria-haspopup="menu" data-action-collection="${collection.id}" aria-label="${esc(collection.name)}${collection.name.endsWith("集合") ? "" : "集合"}，打开二级菜单">
             ${selected ? `<span class="tile-check">${icon("check")}</span>` : ""}
             <span class="action-icon">${icon(collection.icon)}</span>
             <span class="action-name">${esc(collection.name)}</span>
@@ -292,10 +368,42 @@
             <span class="tile-collection-chevron" aria-hidden="true">${icon("chevronRight")}</span>
           </button>`;
       })
-      .join("");
-    const actionMenuCopy = openCollection
-      ? { title: openCollection.name, sub: `二级菜单 · 共 ${openCollection.items.length} 项` }
-      : actionRootCopy(state, layer);
+      .join("") || `
+        <div class="action-empty-state" role="status">
+          <span class="action-empty-icon">${icon("search")}</span>
+          <b>没有匹配的动作</b>
+          <small>${actionFilter === "recent" ? "确认映射后会收录到这里，也可以继续使用搜索或全部分类。" : actionFilter === "configured" ? "当前配置层还没有使用任何动作，先为按键选择动作并确认。" : "换一个关键词，或切换到“全部”查看完整动作库。"}</small>
+        </div>`;
+    const filterLabels = { all: "全部", common: "常用", recent: "最近", configured: "已配置" };
+    const actionMenuCopy = filterActive
+      ? {
+          title: actionSearchQuery ? `搜索「${state.actionSearch.trim()}」` : `${filterLabels[actionFilter]}动作`,
+          sub: `${menuEntries.length} 项${actionFilter === "recent" ? " · 确认映射后自动收录" : actionFilter === "configured" ? " · 当前配置层已使用" : ""}`
+        }
+      : openCollection
+        ? { title: openCollection.name, sub: `二级菜单 · 共 ${openCollection.items.length} 项` }
+        : actionRootCopy(state, layer);
+    const actionFilterOptions = [
+      { id: "all", label: "全部", count: D.GENERAL_ACTIONS.length },
+      { id: "common", label: "常用", count: D.COMMON_ACTIONS.length },
+      { id: "recent", label: "最近", count: state.recentActions.length },
+      { id: "configured", label: "已配置", count: configuredActionsInOrder.length }
+    ];
+    const actionTools = `
+      <div class="action-tools">
+        <label class="action-search" for="actionSearch">
+          <span class="action-search-icon">${icon("search")}</span>
+          <input id="actionSearch" type="search" value="${esc(state.actionSearch || "")}" placeholder="搜索动作 / 按键 / 拼音，如 jineng、jn" autocomplete="off" spellcheck="false" aria-label="搜索游戏动作">
+          <button class="action-search-clear" type="button" data-op="clear-action-search" aria-label="清空动作搜索" title="清空搜索"${state.actionSearch ? "" : " hidden"}>${icon("x")}</button>
+        </label>
+        <div class="action-filter-row" role="group" aria-label="动作筛选">
+          ${actionFilterOptions
+            .map(
+              (item) => `<button type="button" class="action-filter${actionFilter === item.id ? " is-active" : ""}" data-op="set-action-filter" data-filter="${item.id}" aria-pressed="${actionFilter === item.id ? "true" : "false"}">${item.label}<span>${item.count}</span></button>`
+            )
+            .join("")}
+        </div>
+      </div>`;
     const layerOptions = D.LAYER_DEFS.filter((def) => layerVisible(state, def)).map((def) => {
       const info = layerDisplay(state, def);
       return `<option value="${def.id}"${def.id === state.selectedLayer ? " selected" : ""}>${esc(info.selectLabel || info.statusName || info.title)}</option>`;
@@ -322,6 +430,11 @@
         <span class="visibility-label">显示现在所有按键映射</span>
         <span class="visibility-track" aria-hidden="true"><i></i></span>
       </button>`;
+    const pickedLabel = keyLabel(state, state.selectedKey);
+    const pickedFaceClass = psGlyphClass(state, pickedLabel);
+    const pickedKeyMarkup = pickedFaceClass
+      ? `<span class="picked-glyph ${pickedFaceClass}">${esc(pickedLabel)}</span>`
+      : esc(pickedLabel);
 
     const recordReady = state.recording;
     const canClear = Boolean(mapping || pending);
@@ -383,7 +496,7 @@
             <div class="controller-stage${state.recording ? " is-recording" : ""}${!state.native ? " is-bypassed" : ""}">
               <div class="stage-top">
                 <span class="stage-layout">${icon("gamepad")} ${esc(cfg.name)} 布局 <i></i> ${esc(cfg.model)}</span>
-                <span class="stage-picked">已选 <b>${esc(keyLabel(state, state.selectedKey))}</b><span class="picked-sep">·</span>${action ? esc(action.name) : '<em>未指定动作</em>'}</span>
+                <span class="stage-picked">已选 <b>${pickedKeyMarkup}</b><span class="picked-sep">·</span>${action ? esc(action.name) : '<em>未指定动作</em>'}</span>
               </div>
               <div class="stage-auto-note${state.scene.autoSwitch ? " is-on" : " is-off"}" role="status">${icon("layers")}<span>城镇/副本自动切换${state.scene.autoSwitch ? "已开启" : "已关闭"}</span></div>
               <div class="stage-ambient"></div>
@@ -417,9 +530,10 @@
 
           <article class="card actions-card">
             ${cardTitle(4, "选择游戏动作", openCollection ? "点击动作即选中" : "点击集合展开二级菜单", dotToggleControl("toggle-action-mapped-dots", state.showActionMappedDots, "显示任意配置层已设置过的动作提示", "在全部游戏动作右下角显示是否曾被任意配置层设置；默认关闭"))}
+            ${actionTools}
             <div class="action-context${openCollection ? " is-submenu" : ""}">
-              ${openCollection ? `<button class="action-back" type="button" data-op="action-back" aria-label="返回全部游戏动作">${icon("arrowLeft")}<span>返回</span></button>` : ""}
-              <span class="context-icon">${icon(openCollection ? openCollection.icon : "layers")}</span>
+              ${openCollection && !filterActive ? `<button class="action-back" type="button" data-op="action-back" aria-label="返回全部游戏动作">${icon("arrowLeft")}<span>返回</span></button>` : ""}
+              <span class="context-icon">${icon(filterActive ? (actionFilter === "recent" ? "clock" : actionFilter === "configured" ? "checkCircle" : actionFilter === "common" ? "star" : "search") : openCollection ? openCollection.icon : "layers")}</span>
               <div><b>${esc(actionMenuCopy.title)}</b><small>${esc(actionMenuCopy.sub)}</small></div>
             </div>
             <div class="action-scroll" role="listbox" aria-label="游戏动作">
@@ -584,7 +698,7 @@
         <g class="wheel-center" pointer-events="none">
           <circle cx="180" cy="180" r="60" fill="url(#wheelCenterFill)" stroke="rgba(239,190,113,.5)" stroke-width="1.4"/>
           <circle cx="180" cy="180" r="53" fill="none" stroke="rgba(255,225,181,.14)" stroke-width="1" stroke-dasharray="2 5"/>
-          <text x="180" y="155" text-anchor="middle" class="wheel-center-small">双击按住</text>
+      <text x="180" y="155" text-anchor="middle" class="wheel-center-small">双击按住</text>
           <text x="180" y="187" text-anchor="middle" class="wheel-center-key">${esc(activeTrigger)}</text>
           <text x="180" y="207" text-anchor="middle" class="wheel-center-hint">松开隐藏</text>
         </g>
@@ -607,9 +721,9 @@
       </div>`;
   }
 
-  function paramToggle(scope, flag, title, subtitle, checked, disabled) {
+  function paramToggle(scope, flag, title, subtitle, checked, disabled, id) {
     return `
-      <div class="param-toggle${checked ? " is-on" : ""}">
+    <div class="param-toggle${checked ? " is-on" : ""}"${id ? ` id="${esc(id)}"` : ""}>
         <div class="param-toggle-copy"><b>${esc(title)}</b><small>${esc(subtitle)}</small></div>
         <button class="switch switch-sm${checked ? " is-on" : ""}" type="button" role="switch" aria-checked="${checked ? "true" : "false"}" aria-label="${esc(title)}" data-op="${scope}" data-flag="${flag}"${disabled ? " disabled" : ""}>
           <span class="switch-knob"></span>
@@ -634,7 +748,7 @@
     const holdButton = `
       <button class="btn btn-hold" id="wheelHoldBtn" type="button">
         <span class="hold-key">${esc(activeLabel)}</span>
-        <span class="hold-copy"><b>按住预览</b><small>松开即隐藏</small></span>
+          <span class="hold-copy"><b>双击并按住</b><small>松开隐藏 · 浮层恢复</small></span>
       </button>`;
 
     const triggerTiles = trigOrder.map((key) => {
@@ -656,6 +770,34 @@
     const systemFunctions = D.WHEEL_FUNCTIONS.filter((fn) => !itemFunctionIds.includes(fn.id));
     const itemFunctions = D.WHEEL_FUNCTIONS.filter((fn) => itemFunctionIds.includes(fn.id));
     const openCollection = state.actionCollection === "items" ? itemCollection : null;
+    const wheelSearchRaw = String(state.wheelSearch || "").trim();
+    const wheelSearchQuery = wheelSearchRaw.toLowerCase();
+    const wheelPinyinQuery = wheelSearchQuery.replace(/[^a-z0-9]/g, "");
+    const wheelSearchActive = wheelSearchRaw.length > 0;
+    const wheelFilter = ["all", "common", "recent", "configured"].includes(state.wheelFilter) ? state.wheelFilter : "all";
+    const wheelFilterLabels = { all: "全部", common: "常用", recent: "最近", configured: "已配置" };
+    const wheelLibrarySet = new Set(D.WHEEL_FUNCTIONS.map((fn) => fn.id));
+    const commonWheelIds = D.COMMON_ACTIONS.filter((id) => wheelLibrarySet.has(id));
+    const recentWheelIds = state.recentActions.filter((id) => wheelLibrarySet.has(id));
+    const configuredWheelIds = Array.from(new Set(slots.filter((id) => wheelLibrarySet.has(id))));
+    const wheelMatchesSearch = (fn) => {
+      if (!wheelSearchActive) return true;
+      if (`${fn.id} ${fn.name} ${fn.meta}`.toLowerCase().includes(wheelSearchQuery)) return true;
+      if (!wheelPinyinQuery) return false;
+      const pinyin = (window.DNF_ACTION_PINYIN || {})[fn.id];
+      if (!pinyin) return false;
+      return pinyin.full.includes(wheelPinyinQuery) || pinyin.initials.includes(wheelPinyinQuery);
+    };
+    const wheelSearchIds = new Set(
+      wheelSearchActive ? D.WHEEL_FUNCTIONS.filter(wheelMatchesSearch).map((fn) => fn.id) : wheelLibrarySet
+    );
+    let filteredWheelIds = null;
+    if (wheelFilter === "common") filteredWheelIds = commonWheelIds.filter((id) => wheelSearchIds.has(id));
+    if (wheelFilter === "recent") filteredWheelIds = recentWheelIds.filter((id) => wheelSearchIds.has(id));
+    if (wheelFilter === "configured") filteredWheelIds = configuredWheelIds.filter((id) => wheelSearchIds.has(id));
+    if (wheelFilter === "all" && wheelSearchActive) filteredWheelIds = Array.from(wheelSearchIds);
+    const wheelFilterActive = wheelSearchActive || wheelFilter !== "all";
+    const displayedWheelIds = wheelFilterActive ? filteredWheelIds || [] : null;
     const libraryTile = (fn) => {
       const assignedIndices = [];
       slots.forEach((id, index) => {
@@ -691,7 +833,12 @@
           <span class="action-meta">${esc(fn.meta)}</span>
         </button>`;
     };
-    const library = (openCollection ? itemFunctions : systemFunctions).map(libraryTile).join("");
+    const displayedFunctions = wheelFilterActive
+      ? displayedWheelIds.map((id) => D.getWheelFunction(id)).filter((fn) => fn && fn.id)
+      : openCollection
+        ? itemFunctions
+        : systemFunctions;
+    const library = displayedFunctions.map(libraryTile).join("");
     const currentItemSelected = itemFunctionIds.includes(slots[selectedSlot]);
     const itemCollectionTile = `
       <button type="button" class="action-tile is-collection tone-${itemCollection.tone}${currentItemSelected ? " is-selected" : ""}" role="option" aria-selected="${currentItemSelected ? "true" : "false"}" aria-haspopup="menu" data-action-collection="items" aria-label="道具集合，打开二级菜单">
@@ -701,6 +848,39 @@
         <span class="action-meta">映射猫头鹰一键使用仓库</span>
         <span class="tile-collection-chevron" aria-hidden="true">${icon("chevronRight")}</span>
       </button>`;
+    const wheelFilterOptions = [
+      { id: "all", label: "全部", count: D.WHEEL_FUNCTIONS.length },
+      { id: "common", label: "常用", count: commonWheelIds.length },
+      { id: "recent", label: "最近", count: recentWheelIds.length },
+      { id: "configured", label: "已配置", count: configuredWheelIds.length }
+    ];
+    const wheelSearchTools = `
+      <div class="action-tools wheel-search-tools">
+        <label class="action-search" for="wheelFunctionSearch">
+          <span class="action-search-icon">${icon("search")}</span>
+          <input id="wheelFunctionSearch" type="search" value="${esc(state.wheelSearch || "")}" placeholder="搜索功能 / 拼音，如 WpCk" autocomplete="off" spellcheck="false" aria-label="搜索系统功能">
+          <button class="action-search-clear" type="button" data-op="clear-wheel-search" aria-label="清空功能搜索" title="清空搜索"${wheelSearchRaw ? "" : " hidden"}>${icon("x")}</button>
+        </label>
+        <div class="action-filter-row" role="group" aria-label="轮盘功能筛选">
+          ${wheelFilterOptions
+            .map(
+              (item) => `<button type="button" class="action-filter${wheelFilter === item.id ? " is-active" : ""}" data-op="set-wheel-filter" data-filter="${item.id}" aria-pressed="${wheelFilter === item.id ? "true" : "false"}">${item.label}<span>${item.count}</span></button>`
+            )
+            .join("")}
+        </div>
+      </div>`;
+    const wheelSearchEmpty = wheelFilterActive && !displayedFunctions.length
+      ? wheelSearchActive
+        ? `<div class="action-empty-state wheel-search-empty"><span class="action-empty-icon">${icon("search")}</span><b>未找到匹配功能</b><small>试试功能名、全拼或首字母，例如 HUDONG、WpCk</small><button type="button" class="action-search-reset" data-op="clear-wheel-search">清除搜索</button></div>`
+        : `<div class="action-empty-state wheel-filter-empty" role="status"><span class="action-empty-icon">${wheelFilter === "recent" ? icon("clock") : icon("checkCircle")}</span><b>${wheelFilter === "recent" ? "还没有最近功能" : "当前挡位还没有配置功能"}</b><small>${wheelFilter === "recent" ? "在按键映射确认动作或直接设置轮盘映射后，会自动收录到这里。" : "先选择一个轮盘方向，再从功能库选择要使用的系统功能。"}</small></div>`
+      : "";
+    const wheelContext = wheelFilterActive
+      ? wheelSearchActive
+        ? `<b>搜索结果 · ${displayedFunctions.length} 项</b><small>${wheelFilter !== "all" ? `${wheelFilterLabels[wheelFilter]} · ` : ""}${esc(wheelSearchRaw)} · 中文 / 全拼 / 首字母</small>`
+        : `<b>${wheelFilterLabels[wheelFilter]}功能 · ${displayedFunctions.length} 项</b><small>${wheelFilter === "recent" ? "确认映射或设置轮盘后自动收录" : wheelFilter === "configured" ? "当前扳机挡位已使用的功能" : "轮盘可直接映射的常用功能"}</small>`
+      : openCollection
+        ? `<b>${esc(openCollection.name)}</b><small>二级菜单 · 共 ${openCollection.items.length} 项</small>`
+        : `<b>左上角显示选择方向，右下角显示是否设置</b>`;
 
     return `
       <section class="page page-wheel" aria-labelledby="wheel-title">
@@ -748,8 +928,8 @@
             ${cardTitle(3, "轮盘预览", "配置视图始终展示轮盘 · 按住预览模拟呼出状态", holdButton)}
             <div class="wheel-stage${previewing ? " is-previewing" : ""}" id="wheelStage">
               <div class="wheel-stage-top">
-                <span class="stage-tip">${icon("mousePointer")}<span class="stage-tip-main"><span>右摇杆八方向选择</span><span class="tip-sep">·</span><span>移动指针选择功能区域</span><span class="tip-sep">·</span><span>移动至区域松手运行</span></span></span>
-                <span class="preview-state${previewing ? " is-live" : ""}"><i></i><span id="wheelStateText">${previewing ? "按住中 · 轮盘显示" : "已松开 · 轮盘隐藏"}</span></span>
+                <span class="stage-tip">${icon("joystick")}<span class="stage-tip-main"><span>右摇杆八方向选择</span><span class="tip-sep">·</span><span>移动摇杆选择功能区域</span><span class="tip-sep">·</span><span>摇杆选择后松开摇杆运行</span></span></span>
+                  <span class="preview-state${previewing ? " is-live" : ""}"><i></i><span id="wheelStateText">${previewing ? "双击并按住 · 轮盘显示 · 浮层已隐藏" : "已松开 · 轮盘隐藏 · 浮层恢复"}</span></span>
               </div>
               <div class="wheel-stage-body">
                 <div class="wheel-center-wrap">
@@ -766,26 +946,27 @@
 
           <article class="card actions-card wheel-library-card">
             ${cardTitle(4, "选择系统功能", "先点轮盘方向，再点下方功能进行映射", dotToggleControl("toggle-wheel-mapped-dots", state.showWheelMappedDots, "显示右下角任意扳机挡位已设置提示", "显示或隐藏右下角任意挡位已设置过的提示圆点；默认开启"))}
-            <div class="action-context wheel-library-context${openCollection ? " is-submenu" : ""}">
-              ${openCollection ? `<button class="action-back" type="button" data-op="action-back" aria-label="返回全部功能">${icon("arrowLeft")}<span>返回</span></button>` : ""}
-              <span class="context-icon">${icon(openCollection ? openCollection.icon : "info")}</span>
+            ${wheelSearchTools}
+            <div class="action-context wheel-library-context${openCollection && !wheelFilterActive ? " is-submenu" : ""}">
+              ${openCollection && !wheelFilterActive ? `<button class="action-back" type="button" data-op="action-back" aria-label="返回全部功能">${icon("arrowLeft")}<span>返回</span></button>` : ""}
+              <span class="context-icon">${icon(wheelFilterActive ? (wheelSearchActive ? "search" : wheelFilter === "recent" ? "clock" : wheelFilter === "configured" ? "checkCircle" : wheelFilter === "common" ? "star" : "layers") : openCollection ? openCollection.icon : "info")}</span>
               <div>
-                ${openCollection ? `<b>${esc(openCollection.name)}</b><small>二级菜单 · 共 ${openCollection.items.length} 项</small>` : `<b>左上角显示选择方向，右下角显示是否设置</b>`}
+                ${wheelContext}
               </div>
             </div>
             <div class="action-scroll" role="listbox" aria-label="${openCollection ? esc(openCollection.name) : "系统功能库"}">
-              <div class="action-grid">${openCollection ? library : `${itemCollectionTile}${library}`}</div>
+              <div class="action-grid">${openCollection || wheelFilterActive ? "" : itemCollectionTile}${library}${wheelSearchEmpty}</div>
             </div>
           </article>
         </div>
 
         <section class="card stick-card">
           <div class="stick-head">
-            <div class="section-title-line"><span class="feature-icon is-small">${icon("joystick")}</span><div class="head-copy"><h2>摇杆手感</h2><small>原版参数保留 · 仅重新组织为图形化控件</small></div>${creditBadge(D.CREDITS.hitVibration)}</div>
+            <div class="section-title-line"><span class="feature-icon is-small">${icon("joystick")}</span><div class="head-copy"><h2>摇杆手感</h2><small>原版参数保留 · 仅重新组织为图形化控件</small></div></div>
           </div>
           <div class="stick-controls">
             <div class="stick-row stick-row-one">
-              ${paramToggle("toggle-stick", "sprint", "推满双击奔跑", "摇杆推满后再次推满触发", stick.sprint)}
+                ${paramToggle("toggle-stick", "sprint", "推满后双击奔跑", "摇杆推满后，双击推满方向触发奔跑", stick.sprint)}
               ${renderStepper("deadzone", stick.deadzone)}
               ${renderStepper("run", stick.run)}
               ${renderStepper("interval", stick.interval)}
@@ -844,7 +1025,7 @@
             ${featureHead("eye", "浮层与辅助", "浮层、轮盘 HUD 与右摇杆输入辅助", `<span class="head-badge is-soft">${icon("monitor")} HUD 实时预览</span>`)}
             <div class="overlay-body">
               <div class="overlay-options">
-                ${paramToggle("toggle-scene", "dynamicOverlay", "游戏内动态按键浮层", "显示在游戏画面上的按键提示", scene.dynamicOverlay)}
+            ${paramToggle("toggle-scene", "dynamicOverlay", "游戏内动态按键浮层", "显示在游戏画面上的按键提示", scene.dynamicOverlay)}
                 ${paramToggle("toggle-scene", "miniCopy", "常驻小抄", "持续显示键位备忘", scene.miniCopy)}
                 ${paramToggle("toggle-scene", "debugHighlight", "调试按键高亮", "高亮当前按下的按键（调试用）", scene.debugHighlight)}
                 <div class="opacity-row">
@@ -953,7 +1134,10 @@
     return makeWavePaths(type, strengthValue, 96, 34).line;
   }
 
-  function renderVibrationPage(state) {
+/* Legacy renderer retained for source history; it is not exported by DNF_VIEW.
+ * Its debug-console copy contains prototype-only labels and is not part of the
+ * live UI. Do not port this renderer into the production build. */
+function renderVibrationPage(state) {
     const vib = state.vibration;
     const enabled = Boolean(vib.enabled);
     const strength = D.getStrength(vib.strength);
@@ -999,7 +1183,7 @@
 
         <div class="vibration-top-grid">
           <article class="card vibration-hero">
-            ${featureHead("vibration", "ACT12 原生打击震动", "HIT FEEDBACK · XINPUT DUAL MOTOR", creditBadge(D.CREDITS.hitVibration))}
+    ${featureHead("vibration", "ACT12 原生打击震动", "HIT FEEDBACK · XINPUT DUAL MOTOR", "")}
             <div class="hero-body hero-body-v15">
               <div class="hero-copy">
                 <div class="hero-watermark" aria-hidden="true">ACT12</div>
@@ -1157,7 +1341,7 @@
     const previewMode = "常驻显示/松手隐藏";
     const debugOn = Boolean(scene.debugHighlight);
     const spec = window.getControllerSpec ? window.getControllerSpec(state.device) : { image: "" };
-    const stickChipStyle = (key, direction) => {
+  const stickChipStyle = (key, direction) => {
       const spot = (spec.hotspots || []).find((item) => item.key === key);
       if (!spot) return "";
       let centerX = spot.cx + spot.w * 0.22 * direction;
@@ -1187,8 +1371,13 @@
       .join("");
     const leftKeys = ["dpad-up", "dpad-left", "dpad-right", "dpad-down", "l3"];
     const rightKeys = ["north", "west", "east", "south", "r3"];
-    const createKey = cfg.keys.create;
-    const optionsKey = cfg.keys.options;
+  const createKey = cfg.keys.create;
+  const optionsKey = cfg.keys.options;
+  const referenceConfig = window.DNF_REFERENCE_BACKGROUNDS || {};
+  const referenceSlots = referenceConfig.slots || {};
+  const referenceOrder = Array.isArray(referenceConfig.order) ? referenceConfig.order : ["A", "S", "D", "F", "G", "H"];
+  const referenceSlotId = referenceSlots[state.referenceBackgroundSlot] ? state.referenceBackgroundSlot : "A";
+  const activeReference = referenceSlots[referenceSlotId] || { id: "A", name: "无背景", previewLabel: "A · 无背景", image: "", tag: "", hud: false };
     const miniCopy = scene.miniCopy
       ? `<div class="gop-mini-copy">${icon("keyboard")}<span>${esc(createKey)} = ${esc(overlayNoteActionName(previewMap.create))} · ${esc(optionsKey)} = ${esc(overlayNoteActionName(previewMap.options))}</span></div>`
       : "";
@@ -1221,20 +1410,63 @@
         ${notes}
         <div class="gop-footer">${icon("info")}<span>短按 ${esc(createKey)} + ${esc(optionsKey)} 切常显 · 长按切按住模式 · L3 + R3 菜单${stick.l3r3 ? "已开启" : "已关闭"}</span></div>
       </div>`;
-    return `
-      <div class="overlay-preview${scene.dynamicOverlay ? "" : " is-off"}${scene.overlayPosition === "bottom" ? " is-bottom" : " is-top"}" id="overlayPreview" style="--hud-opacity:${opacity / 100};--overlay-scale:${actualScale / 100}">
-        ${
-          scene.dynamicOverlay
-            ? frame
-            : `<div class="overlay-off-mask">${icon("eyeOff")}<b>动态浮层已关闭</b><small>打开“游戏内动态按键浮层”后显示游戏内浮层预览</small></div>`
-        }
-      </div>`;
+  const referenceArt = activeReference.image
+    ? `<img class="dnf-ref-art" src="${esc(activeReference.image)}" alt="" draggable="false">`
+    : "";
+  const referenceHud = activeReference.hud
+    ? `
+  <div class="dnf-ref-brand">
+  <span class="dnf-ref-logo">DNF</span>
+  <span class="dnf-ref-brand-copy"><b>地下城与勇士</b><small>游戏画面参照 · 1440×900</small></span>
+  </div>
+  <div class="dnf-ref-map">
+  <b>赫顿玛尔</b>
+  <span class="dnf-ref-map-grid"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+  <small>赛丽亚旅馆</small>
+  </div>
+  <div class="dnf-ref-vitals">
+  <span class="dnf-ref-orb is-hp"><b>HP</b><small>100%</small></span>
+  <span class="dnf-ref-orb is-mp"><b>MP</b><small>100%</small></span>
+  </div>
+  <span class="dnf-ref-npc">赛丽亚</span>`
+    : "";
+  const referenceTag = activeReference.tag ? `<span class="dnf-ref-scale-tag" data-ui-only="prototype">${esc(activeReference.tag)}</span>` : "";
+  const referenceEmpty = referenceSlotId !== "A" && !activeReference.image
+    ? `<div class="dnf-ref-empty">${icon("camera")}<b>${esc(activeReference.name || "作者背景")}</b><small>尚未配置图片</small></div>`
+    : "";
+  const dnfReference = `
+  <div class="dnf-ref-layer${activeReference.image ? "" : " is-empty"}${activeReference.hud ? " has-hud" : ""}" data-reference-slot="${esc(referenceSlotId)}" aria-hidden="true">
+  ${referenceArt}${referenceHud}${referenceTag}${referenceEmpty}
+  </div>`;
+  const referenceSlotPicker = `
+  <div class="reference-slot-picker" role="group" aria-label="浮层参照背景 ASDFGH">
+  <span class="reference-slot-label">背景</span>
+  ${referenceOrder.map((slotId) => {
+    const slot = referenceSlots[slotId] || { name: slotId };
+    const selected = slotId === referenceSlotId;
+    return `<button class="reference-slot-btn${selected ? " is-selected" : ""}" type="button" data-op="set-reference-slot" data-reference-slot="${esc(slotId)}" aria-pressed="${selected ? "true" : "false"}" title="${esc(slotId)} · ${esc(slot.name || slotId)}">${esc(slotId)}</button>`;
+  }).join("")}
+  </div>`;
+  return `
+  <div class="overlay-preview${scene.dynamicOverlay ? "" : " is-off"}${scene.overlayPosition === "bottom" ? " is-bottom" : " is-top"}" id="overlayPreview" style="--hud-opacity:${opacity / 100};--overlay-scale:${actualScale / 100}">
+  ${dnfReference}
+  ${
+  scene.dynamicOverlay
+  ? frame
+  : `<div class="overlay-off-mask">${icon("eyeOff")}<b>动态浮层已关闭</b><small>打开“游戏内动态按键浮层”后显示游戏内浮层预览</small></div>`
+  }
+  ${referenceSlotPicker}
+  </div>`;
   }
 
-  function renderScenePageV14(state) {
-    const scene = state.scene;
-    const cfg = deviceCfg(state);
-    const stick = state.wheel.stick;
+function renderScenePageV14(state) {
+  const scene = state.scene;
+  const cfg = deviceCfg(state);
+  const stick = state.wheel.stick;
+  const referenceConfig = window.DNF_REFERENCE_BACKGROUNDS || {};
+  const referenceSlots = referenceConfig.slots || {};
+  const referenceSlotId = referenceSlots[state.referenceBackgroundSlot] ? state.referenceBackgroundSlot : "A";
+  const activeReference = referenceSlots[referenceSlotId] || { previewLabel: "A · 无背景", name: "无背景" };
     const opacity = Number(scene.overlayOpacity) || 82;
     const overlayScale = Number(scene.overlayScale) || 70;
     const actualOverlayScale = overlayActualScale(overlayScale);
@@ -1251,7 +1483,18 @@
         <div class="quick-fn-copy"><b><span class="quick-badge">内辅</span>${esc(fn.name)}</b><small>${esc(fn.desc)}</small></div>
         ${quickSwitch(fn.flag, fn.name, scene[fn.flag])}
       </div>`).join("");
-    const quickPhrases = D.QUICK_CHAT_PHRASES.map((phrase) => `<span class="quick-phrase">${esc(phrase)}</span>`).join("");
+    const quickPhraseLocked = quickLocked || !scene.quickChat;
+    const quickPhrases = D.QUICK_CHAT_PHRASES.map((fallback, index) => {
+      const phrase =
+        state.quickPhrases && typeof state.quickPhrases[index] === "string"
+          ? state.quickPhrases[index]
+          : fallback;
+      return `
+        <label class="quick-phrase-field" title="快捷语 ${index + 1} · 最多 24 个字符，自动保存">
+          <span class="quick-phrase-index">${String(index + 1).padStart(2, "0")}</span>
+          <input class="quick-phrase-input" id="quickPhrase${index + 1}" type="text" maxlength="24" value="${esc(phrase)}" placeholder="输入快捷语" autocomplete="off" spellcheck="false" data-quick-phrase="${index}" aria-label="快捷语 ${index + 1}"${quickPhraseLocked ? " disabled" : ""}>
+        </label>`;
+    }).join("");
     return `
       <section class="page page-scene" aria-labelledby="scene-title">
         ${pageHead({
@@ -1268,13 +1511,13 @@
             ${featureHead("eye", "浮层与辅助", "", `<span class="head-badge is-soft">${icon("monitor")} HUD 实时预览</span>`)}
             <div class="overlay-body-v14">
               <div class="overlay-option-grid">
-                ${paramToggle("toggle-scene", "dynamicOverlay", "游戏内动态按键浮层", "显示在游戏画面上的按键提示", scene.dynamicOverlay)}
-                ${paramToggle("toggle-scene", "miniCopy", "常驻小抄", "持续显示键位备忘", scene.miniCopy)}
-                ${paramToggle("toggle-scene", "debugHighlight", "调试按键高亮", "高亮当前按下的按键（调试用）", scene.debugHighlight)}
+                ${paramToggle("toggle-scene", "dynamicOverlay", "游戏内动态按键浮层", "显示按键提示", scene.dynamicOverlay, false, "guideOverlayHint")}
+                ${paramToggle("toggle-scene", "miniCopy", "常驻小抄", "显示键位备忘", scene.miniCopy)}
+                ${paramToggle("toggle-scene", "debugHighlight", "调试按键高亮", "高亮当前按键", scene.debugHighlight)}
               </div>
               <div class="overlay-preview-wrap">
                 <div class="overlay-preview-head">
-                  <span>游戏内浮层预览</span>
+  <span>游戏内浮层预览 <em class="overlay-reference-tag" id="overlayReferenceTag">${esc(activeReference.previewLabel || activeReference.name || "A · 无背景")}</em></span>
                   <small id="overlayPreviewMeta">${overlayBottom ? "底部居中" : "顶部居中"} · 透明度 ${opacity}% · ${overlayScaleText}</small>
                 </div>
                 ${renderGameOverlayPreview(state, cfg)}
@@ -1319,7 +1562,7 @@
               <div class="quick-options${quickLocked ? " is-locked" : ""}">
                 <div class="quick-chat">
                   <div class="quick-chat-head">
-                    <div class="quick-fn-copy"><b><span class="quick-badge">发言</span>一键发言</b><small>开启后可在快捷菜单中分别使用以下 4 句</small></div>
+                    <div class="quick-fn-copy"><b><span class="quick-badge">发言</span>一键发言</b><small>开启后使用 · 点击下方文字直接编辑并自动保存</small></div>
                     ${quickSwitch("quickChat", "一键发言", scene.quickChat)}
                   </div>
                   <div class="quick-phrases${scene.quickChat ? "" : " is-off"}">${quickPhrases}</div>
@@ -1403,7 +1646,7 @@
 
         <div class="vibration-layout">
           <article class="card vibration-hero">
-            ${featureHead("vibration", "ACT12 原生打击震动", "HIT FEEDBACK · XINPUT DUAL MOTOR", creditBadge(D.CREDITS.hitVibration))}
+        ${featureHead("vibration", "ACT12 原生打击震动", "HIT FEEDBACK · XINPUT DUAL MOTOR", "")}
             <div class="hero-body hero-body-v15">
               <div class="hero-copy">
                 <div class="hero-watermark" aria-hidden="true">ACT12</div>
@@ -1431,7 +1674,7 @@
           </article>
 
           <article class="card advanced-mode-card${advanced ? " is-enabled" : " is-locked"}">
-            ${featureHead("terminal", "高级设置", "高级键位编辑 · 高级模式默认关闭，下方内容灰暗但文字可读", `<span class="head-switch"><span class="head-switch-label">高级模式</span>${switchButton("toggle-advanced-mode", "", advanced, "开启高级模式", true)}</span>`)}
+  ${featureHead("terminal", "高级设置", "高级键位编辑 · 关闭时锁定区灰暗，标题与模式开关保持清晰", `<span class="head-switch"><span class="head-switch-label">高级模式</span>${switchButton("toggle-advanced-mode", "", advanced, "开启高级模式", true)}</span>`)}
             <div class="advanced-mode-body${advanced ? "" : " is-locked"}" aria-disabled="${advanced ? "false" : "true"}">
               <div class="scene-advanced-controls scene-advanced-controls-v15" aria-label="场景辅助">
                 ${paramToggle("toggle-scene", "autoSwitch", autoSwitchTitle, autoSwitchSubtitle, scene.autoSwitch, !advanced)}
@@ -1529,6 +1772,148 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* 5. Native rapid fire (part of the active scheme)                    */
+  /* ------------------------------------------------------------------ */
+
+  function renderRapidFirePage(state) {
+    const RF = window.DNF_RAPID_FIRE;
+    const preference = RF.normalize(state.rapidFire);
+    const enabled = preference.enabled;
+    const frequency = preference.frequencyHz;
+    const spec = window.getControllerSpec ? window.getControllerSpec(state.device) : { hotspots: [] };
+    const hotkey = RF.normalizeHotkey(preference.hotkey);
+    const hotkeyText = RF.formatHotkey(hotkey);
+    const recording = Boolean(state.rapidFireRecording);
+    const poolCount = preference.pool.filter(Boolean).length;
+    const poolTiles = Array.from({ length: 8 }, (_, index) => {
+      const selectedKey = preference.pool[index];
+      const hasKey = Boolean(selectedKey);
+      const options = `<option value=""${hasKey ? "" : " selected"}>空</option>` + (spec.hotspots || [])
+        .map(
+          (item) =>
+            `<option value="${esc(item.key)}"${item.key === selectedKey ? " selected" : ""}>${esc(keyLabel(state, item.key))}</option>`
+        )
+        .join("");
+      return `
+        <div class="rapid-pool-slot${hasKey ? " is-set" : " is-empty"}">
+          <span class="rapid-pool-head">
+            <span>槽位 ${String(index + 1).padStart(2, "0")}</span>
+            <span class="rapid-pool-head-tools">
+              ${hasKey ? `<button class="rapid-pool-clear" type="button" data-op="rapidfire-clear-slot" data-slot="${index}" aria-label="清空连发池槽位 ${index + 1}" title="清空此槽位">清除</button>` : ""}
+              ${hasKey ? `<i class="rapid-pool-led" aria-hidden="true"></i>` : ""}
+            </span>
+          </span>
+          <span class="rapid-pool-select">
+            <select data-rapid-slot="${index}" aria-label="连发池槽位 ${index + 1}，当前${hasKey ? esc(keyLabel(state, selectedKey)) : "为空"}">${options}</select>
+          </span>
+        </div>`;
+    }).join("");
+    const hotkeyButton = `
+      <span class="rapid-hotkey-control">
+        <button class="rapid-keycap${recording ? " is-recording" : ""}" id="rapidFireHotkeyBtn" type="button" data-op="rapidfire-record-hotkey" aria-pressed="${recording ? "true" : "false"}" aria-label="${recording ? "正在录制键位热键，请按键盘按键，Esc 取消" : hotkey ? `键位热键 ${esc(hotkeyText)}，点击后按键盘按键重新录制` : "键位热键未设置，点击后按键盘按键录制"}">
+          <span class="rapid-keycap-value">${recording ? "按下键盘按键…" : esc(hotkeyText)}</span>
+          <span class="rapid-keycap-hint">${recording ? "Esc 取消" : "点键帽录制"}</span>
+        </button>
+        ${hotkey && !recording ? `<button class="rapid-hotkey-clear" type="button" data-op="rapidfire-clear-hotkey" aria-label="清除键位热键" title="清除键位热键">${icon("x")}</button>` : ""}
+      </span>`;
+    const presets = RF.FREQUENCY.presets
+      .map(
+        (value) =>
+          `<button class="rapid-frequency-preset${frequency === value ? " is-active" : ""}" type="button" role="button" aria-pressed="${frequency === value ? "true" : "false"}" data-op="rapidfire-set-frequency" data-frequency="${value}">${value}<small>Hz</small></button>`
+      )
+      .join("");
+    return `
+      <section class="page page-rapidfire" aria-labelledby="rapidfire-title">
+        ${pageHead({
+          icon: "bolt",
+          kicker: "输入优化 · NATIVE RAPID FIRE",
+          title: "连发与调整",
+          description: "只管理原生连发：运行开关、键位热键、8 键连发池、5–30 Hz 频率与连发重置；随当前方案保存，保存后自动生效。",
+          side: `
+            <span class="page-head-badge is-live"><i></i>随当前方案保存</span>
+            <span class="page-head-badge is-ghost">${icon("shield")} 5–30 Hz</span>`
+        }).replace("<h1>连发与调整</h1>", '<h1 id="rapidfire-title">连发与调整</h1>')}
+
+        <div class="rapidfire-layout">
+          <div class="rapidfire-column rapidfire-main">
+            <article class="card rapidfire-control-card">
+              ${featureHead("power", "原生连发", "运行总控与键位热键", `<span class="head-badge${enabled ? " is-on" : ""}">${enabled ? "运行中" : "已关闭"}</span>`)}
+              <div class="rapidfire-control-body">
+                <div class="rapidfire-master${enabled ? " is-on" : ""}">
+                  <div class="rapidfire-master-copy">
+                    <span class="rapidfire-master-icon">${icon("bolt")}</span>
+                    <div>
+                      <b>原生连发开关</b>
+                      <small>${enabled ? "连发引擎已启用；键位热键与连发池按当前配置生效" : "默认关闭；先在下方录制键位热键、设置 8 键连发池与频率"}</small>
+                    </div>
+                  </div>
+                  <button class="switch rapidfire-master-switch${enabled ? " is-on" : ""}" id="rapidFireToggle" type="button" role="switch" aria-checked="${enabled ? "true" : "false"}" aria-label="原生连发开关" data-op="toggle-rapidfire"><span class="switch-knob"></span></button>
+                </div>
+                <div class="rapidfire-control-grid">
+                  <div class="rapidfire-field">
+                    <span class="rapidfire-field-label">${icon("keyboard")}<span>键位热键</span></span>
+                    ${hotkeyButton}
+                    <small>${recording ? "正在录制：请按下键盘按键，Esc 取消。" : hotkey ? `当前为 <b>${esc(hotkeyText)}</b>；保存后随当前方案生效。` : "未设置；点击键帽后按键盘按键录制，仅键盘输入有效。"}</small>
+                  </div>
+                  <div class="rapidfire-config-state">
+                    <span class="rapidfire-config-icon">${icon("checkCircle")}</span>
+                    <div><small>当前配置</small><b>${hotkey ? esc(hotkeyText) : "未设置键位热键"} · ${frequency} Hz</b><span>${poolCount} 个连发池按键</span></div>
+                  </div>
+                </div>
+  <div class="modal-callout is-soft rapidfire-prototype-note" data-ui-only="prototype">${icon("info")}<span>原型提示：运行开关与频率仅演示界面状态和方案保存，不会向真实硬件发送连发指令。</span></div>
+              </div>
+            </article>
+
+            <article class="card rapidfire-pool-card">
+              ${featureHead("gamepad", "8 键连发池", "为连发引擎指定 8 个实体按键", `<span class="head-badge">已选 ${poolCount} / 8 键</span>`)}
+              <div class="rapidfire-pool-body">
+                <div class="rapidfire-pool-grid">${poolTiles}</div>
+                <p class="rapidfire-pool-note">${icon("info")}<span>每个槽位可放一个按键；设置相同按键会提示重复不会写入，已设置槽位右上角亮起指示灯，清空后显示为空。</span></p>
+              </div>
+            </article>
+          </div>
+
+          <div class="rapidfire-column rapidfire-side">
+            <article class="card rapidfire-frequency-card">
+              ${featureHead("activity", "连发频率", "5–30 Hz · 预设与自定义", `<span class="head-badge is-soft">${icon("activity")} ${frequency} Hz</span>`)}
+              <div class="rapidfire-frequency-body">
+                <div class="rapidfire-frequency-hero">
+                  <span>当前频率</span>
+                  <b><span id="rapidFireFrequencyValue">${frequency}</span><small>Hz</small></b>
+                  <em>每秒触发次数</em>
+                </div>
+                <div class="rapidfire-frequency-presets" role="group" aria-label="连发频率预设">${presets}</div>
+                <div class="rapidfire-range-wrap">
+                  <input id="rapidFireFrequencyRange" type="range" min="${RF.FREQUENCY.min}" max="${RF.FREQUENCY.max}" step="${RF.FREQUENCY.step}" value="${frequency}" aria-label="连发频率滑块">
+                  <div class="rapidfire-range-scale">${RF.FREQUENCY.presets.map((value) => `<span>${value} Hz</span>`).join("")}</div>
+                </div>
+                <label class="rapidfire-custom-frequency" for="rapidFireFrequencyInput">
+                  <span>自定义频率</span>
+                  <span class="rapidfire-custom-input"><input id="rapidFireFrequencyInput" type="number" inputmode="numeric" min="${RF.FREQUENCY.min}" max="${RF.FREQUENCY.max}" step="${RF.FREQUENCY.step}" value="${frequency}" aria-label="自定义连发频率"><em>Hz</em></span>
+                </label>
+                <p class="rapidfire-frequency-note">输入范围 <b>5–30 Hz</b>，按整数步进；超出范围会自动收回到最近的边界值。</p>
+              </div>
+            </article>
+
+            <article class="card rapidfire-maint-card">
+              ${featureHead("wrench", "连发重置", "只恢复当前方案的默认连发设置", "")}
+              <div class="rapidfire-maint-body is-reset-only">
+                <div class="rapidfire-reset-copy">
+                  <span class="rapidfire-reset-icon">${icon("rotateCcw")}</span>
+                  <div><b>恢复默认连发</b><small>关闭开关、清空热键，池内保留前三个按键，频率回到 15 Hz。</small></div>
+                </div>
+                <div class="rapidfire-maint-actions">
+                  <button class="btn btn-danger-ghost rapidfire-reset-btn" id="rapidFireResetBtn" type="button" data-op="rapidfire-reset">${icon("trash")}<span>连发重置</span></button>
+                </div>
+                <p class="rapidfire-maint-note">${icon("shield")}<span>设置随当前方案保存；点击底部「保存」或「保存并关闭」后自动生效。重置前会再次确认。</span></p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>`;
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Closed-window overlay                                               */
   /* ------------------------------------------------------------------ */
 
@@ -1563,6 +1948,7 @@
     renderWheelSvgDirection: wheelFunctionForDirection,
     renderScenePage: renderScenePageV14,
     renderVibrationPage: renderVibrationPageV14,
+    renderRapidFirePage,
     layerCodeEntries,
     layerCodeString,
     advancedLayerLabel,

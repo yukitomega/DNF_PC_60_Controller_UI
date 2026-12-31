@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#101a20"/>
+      <stop offset="0.54" stop-color="#0b1117"/>
+      <stop offset="1" stop-color="#080b10"/>
+    </linearGradient>
+    <linearGradient id="street" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b79adf" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#b79adf" stop-opacity="0.02"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.7" cy="0.28" r="0.52">
+      <stop offset="0" stop-color="#b79adf" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#b79adf" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="gear" width="86" height="86" patternUnits="userSpaceOnUse">
+      <path d="M0 85.5H86M85.5 0V86" fill="none" stroke="#9ab0bd" stroke-opacity="0.045" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1440" height="900" fill="url(#bg)"/>
+  <rect width="1440" height="900" fill="url(#gear)"/>
+  <rect width="1440" height="900" fill="url(#glow)"/>
+  <g opacity="0.62">
+    <path d="M0 730L150 620L262 678L409 574L565 690L728 610L884 725L1048 558L1208 648L1440 530V900H0Z" fill="#131e26"/>
+    <path d="M0 790H1440V900H0Z" fill="url(#street)"/>
+    <g fill="#1b2a33" stroke="#35505e" stroke-opacity="0.45" stroke-width="2">
+      <rect x="96" y="396" width="122" height="360"/>
+      <rect x="238" y="332" width="158" height="424"/>
+      <rect x="418" y="438" width="104" height="318"/>
+      <rect x="938" y="372" width="138" height="384"/>
+      <rect x="1098" y="310" width="158" height="446"/>
+      <rect x="1278" y="424" width="104" height="332"/>
+    </g>
+    <g fill="#d6b274" fill-opacity="0.24">
+      <rect x="116" y="436" width="20" height="38"/><rect x="152" y="436" width="20" height="38"/>
+      <rect x="116" y="512" width="20" height="38"/><rect x="152" y="512" width="20" height="38"/>
+      <rect x="270" y="374" width="26" height="42"/><rect x="324" y="374" width="26" height="42"/>
+      <rect x="270" y="468" width="26" height="42"/><rect x="324" y="468" width="26" height="42"/>
+      <rect x="968" y="414" width="24" height="40"/><rect x="1018" y="414" width="24" height="40"/>
+      <rect x="1132" y="352" width="24" height="40"/><rect x="1184" y="352" width="24" height="40"/>
+    </g>
+  </g>
+  <rect x="80" y="102" width="1280" height="696" rx="28" fill="#080d12" fill-opacity="0.48" stroke="#b79adf" stroke-opacity="0.34" stroke-width="2" stroke-dasharray="14 12"/>
+  <path d="M80 176V130Q80 102 108 102H154M1286 102H1332Q1360 102 1360 130V176M1360 724V770Q1360 798 1332 798H1286M154 798H108Q80 798 80 770V724" fill="none" stroke="#b79adf" stroke-opacity="0.8" stroke-width="3"/>
+  <text x="122" y="176" fill="#b79adf" font-family="Microsoft YaHei UI, Microsoft YaHei, sans-serif" font-size="22" font-weight="700" letter-spacing="4">SCENE BACKGROUND SLOT · 作者可替换背景</text>
+  <text x="112" y="516" fill="#b79adf" fill-opacity="0.17" font-family="Georgia, Times New Roman, serif" font-size="390" font-weight="900">H</text>
+  <text x="122" y="596" fill="#f1e5d2" font-family="Microsoft YaHei UI, Microsoft YaHei, sans-serif" font-size="58" font-weight="700">作者背景 H</text>
+  <text x="124" y="657" fill="#c1ae90" font-family="Microsoft YaHei UI, Microsoft YaHei, sans-serif" font-size="25">替换本文件，或在 reference-backgrounds.js 中修改 H 槽的 image 路径</text>
+  <text x="124" y="716" fill="#b79adf" font-family="Bahnschrift, Segoe UI, sans-serif" font-size="23" font-weight="700" letter-spacing="2">1440 × 900 · AUTHOR BACKGROUND PLACEHOLDER</text>
+</svg>

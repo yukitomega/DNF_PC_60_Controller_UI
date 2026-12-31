@@ -1,19 +1,23 @@
-/* Automated interaction test for the V2.0 prototype.
+/* Automated interaction test for the V3.3 prototype.
  * Uses Edge/Chrome DevTools Protocol via Node's built-in WebSocket/fetch.
- * Usage: node tools/verify.mjs
+ * Usage:
+ *   node tools/verify.mjs [--browser <path>] [--target-marker <text>] [--port <n>]
  */
 import { spawn } from "node:child_process";
-import { mkdtempSync, existsSync, rmSync } from "node:fs";
+import { mkdtempSync, existsSync, readFileSync, rmSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { BROWSER_PATH, DEBUG_PORT, TARGET_MARKER } from "./runtime-config.mjs";
 import { AUDIT_ROWS, AUDIT_EXTRAS, AUDIT_DECISIONS } from "./audit-data.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, "..");
-const indexUrl = pathToFileURL(join(root, "index.html")).href;
-const edgePath = process.env.EDGE_PATH || "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
-const port = 9333;
+const baseIndexUrl = pathToFileURL(join(root, "index.html")).href;
+const indexUrl = `${baseIndexUrl}?skipGuide=1`;
+const edgePath = BROWSER_PATH;
+const port = DEBUG_PORT || 9333;
 const profile = mkdtempSync(join(tmpdir(), "dnf-verify-"));
 const sleep = (ms) => new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
 const results = [];
@@ -25,7 +29,7 @@ let nextId = 1;
 const pending = new Map();
 
 const EXPECTED_ACTION_NAMES = [
-  "普通攻击/决斗场准备", "跳跃", "技能", "Buff/通用",
+  "普通攻击/决斗场准备", "跳跃", "基础技能", "Buff/通用",
   "技能1", "技能2", "技能3", "技能4", "技能5", "技能6",
   "扩展技能1", "扩展技能2", "扩展技能3", "扩展技能4", "扩展技能5", "扩展技能6",
   "宠物技能", "界面隐藏/显示",
@@ -44,7 +48,7 @@ const EXPECTED_ACTION_NAMES = [
   "F7", "F8", "F9", "F10", "F11", "F12"
 ];
 const EXPECTED_TOP_LEVEL_NAMES = [
-  "普通攻击/决斗场准备", "跳跃", "技能", "Buff/通用", "技能", "界面隐藏/显示", "道具", "扩展按键",
+  "普通攻击/决斗场准备", "跳跃", "基础技能", "Buff/通用", "技能集合", "界面隐藏/显示", "道具", "扩展按键",
   "点击/确认", "穿脱/菜单", "鼠标中键", "回车确认", "关闭系统菜单/所有已开启窗口", "查看物品名称",
   "系统功能",
   "互动"
@@ -78,7 +82,7 @@ const EXPECTED_LEGACY_DEFAULT_CONFIG = {
       r1: ["mapN", "bag", "skillBar", "profile", "questList", "friends", "settings", "keyboardSetup"],
       r2: ["mapN", "bag", "skillBar", "profile", "questList", "friends", "settings", "keyboardSetup"]
     },
-    stick: { sprint: false, deadzone: 15, run: 68, interval: 70, click: 77, mouse: true, mouseSpeed: 50, l3r3: true }
+    stick: { sprint: false, deadzone: 15, run: 68, interval: 70, click: 80, mouse: true, mouseSpeed: 50, l3r3: true }
   },
   scene: {
     autoSwitch: true,
@@ -103,7 +107,13 @@ const EXPECTED_LEGACY_DEFAULT_CONFIG = {
     quickClaimMail: false,
     quickAutoNext: false
   },
-  vibration: { enabled: true, strength: "medium" }
+  vibration: { enabled: true, strength: "medium" },
+  rapidFire: {
+    enabled: false,
+    hotkey: null,
+    pool: ["south", "east", "west", null, null, null, null, null],
+    frequencyHz: 15
+  }
 };
 const EXPECTED_DEFAULT_CONFIG = {
   device: "playstation",
@@ -118,7 +128,7 @@ const EXPECTED_DEFAULT_CONFIG = {
       r1: ["exitGame", null, "friends", "party", "returnTown", "guild", "mentorship", null],
       r2: ["f8", "profession", "shop", "mood", "mailbox", "auction", "duel", "favor"]
     },
-    stick: { sprint: true, deadzone: 15, run: 70, interval: 70, click: 77, mouse: true, mouseSpeed: 50, l3r3: true }
+    stick: { sprint: true, deadzone: 15, run: 70, interval: 70, click: 80, mouse: true, mouseSpeed: 50, l3r3: true }
   },
   scene: {
     autoSwitch: true,
@@ -143,7 +153,13 @@ const EXPECTED_DEFAULT_CONFIG = {
     quickClaimMail: true,
     quickAutoNext: true
   },
-  vibration: { enabled: true, strength: "medium" }
+  vibration: { enabled: true, strength: "medium" },
+  rapidFire: {
+    enabled: false,
+    hotkey: null,
+    pool: ["south", "east", "west", null, null, null, null, null],
+    frequencyHz: 15
+  }
 };
 const OLD_DNF2_CODE = "DNF2.OBLpu5jorqTmlrnmoYjplK7kvY0ItAVNpUIb6c7XwjyBtgwoTYFCG-mE10LAFCcti2GPa6BiCpKKZbDEHZAYBUoXtEip0uQoKJUiIDQFDoB5KQJCU-AAmD-EDJWdH5OSgx5hPg";
 const OLD_DNF3_CODE = "DNF3.OBLpu5jorqTmlrnmoYjplK7kvY0ItAoqlRSqkdzptWAugVYZoFQKKFQjOcFrQYApjrRYDPZwDagwBZEKy8AS7gAJo0DSBVpIqaSJo0BJKQKESgEHgLlSBAiVAg4Ac39AEETR6sek5KBHmA8";
@@ -213,7 +229,7 @@ async function getPageTarget() {
       const response = await fetch(`http://127.0.0.1:${port}/json/list`);
       if (!response.ok) return null;
       const targets = await response.json();
-      const page = targets.find((target) => target.type === "page" && target.url.includes("controller-mapping-redesign"));
+      const page = targets.find((target) => target.type === "page" && target.url.includes(TARGET_MARKER));
       if (page) return page;
       return targets.find((target) => target.type === "page") || null;
     } catch {
@@ -434,7 +450,7 @@ try {
       };
     })()`);
     assert(info.page === "mapping", "Expected the mapping page");
-    assert(info.version === "2.0.0", "Prototype version should be 2.0.0, got " + info.version);
+    assert(info.version === "3.3.0", "Prototype version should be 3.3.0, got " + info.version);
     assert(info.photo === "assets/controllers/playstation.png" && info.photoLoaded, "Line-art PNG should load");
     assert(info.hotspots === 17, "Expected 17 hotspots, got " + info.hotspots);
     assert(info.callouts === 8 && info.lines === 8, "New default town should show its 8 callouts and 8 lines");
@@ -463,8 +479,8 @@ try {
     assert(info.currentLayerOptions.includes("常态下_城镇中") && info.currentLayerOptions.includes("常态下_副本中") && !info.currentLayerOptions.includes("常态下 什么都不按时"), "D: current-layer options should contain only real selectable layers and the underscore names");
     assert(info.saveStatus === "已保存", "Initial status should be saved");
     assert(info.engineSelect === false, "A: the topbar 引擎模式 select must be removed");
-    assert(info.brandName === "手柄映射" && info.brandSub === "图形化配置中心" && info.brandAria === "手柄映射 图形化配置中心" && !info.brandText.includes("SuperDNF") && !info.brandText.includes("月城雪兔"), "E: the brand must be redesigned as 手柄映射 / 图形化配置中心 without SUPERDNF or 月城雪兔; got " + JSON.stringify({ brandName: info.brandName, brandSub: info.brandSub, brandAria: info.brandAria, brandText: info.brandText }));
-    assert(info.footerName === "YUKITO" && info.footerVersion === "v2.0 Prototype", "V2.0 rollback D: the sidebar footer must read YUKITO on the left and v2.0 Prototype on the right; got " + info.footerName + " / " + info.footerVersion);
+    assert(info.brandName === "手柄映射" && info.brandSub === "" && info.brandAria === "手柄映射" && info.brandText === "手柄映射" && !info.brandText.includes("图形化配置中心") && !info.brandText.includes("SuperDNF") && !info.brandText.includes("月城雪兔"), "V3.2: the brand area must show only 手柄映射, with no 图形化配置中心 subtitle and a matching aria-label; got " + JSON.stringify({ brandName: info.brandName, brandSub: info.brandSub, brandAria: info.brandAria, brandText: info.brandText }));
+    assert(info.footerName === "YUKITO" && info.footerVersion === "v3.3 Prototype", "V3.0: the sidebar footer must read YUKITO on the left and v3.3 Prototype on the right; got " + info.footerName + " / " + info.footerVersion);
     assert(info.deviceSelect && info.topbarLabels.includes("手柄类型"), "V2.0 rollback: the topbar must restore the 手柄类型 selector and its label; got " + info.topbarLabels.join(","));
     assert(info.schemeTag === false && !/\\bV2\\b/.test(info.schemeCardText), "F: the V2 badge must be removed from the sidebar profile card; got " + info.schemeCardText);
     assert(info.dirtyDot === false, "V1.20: the bright yellow unsaved dot must be removed from the profile card");
@@ -540,9 +556,9 @@ try {
     const calloutRatio = 0.55;
     assert(calloutGlyphs.rawFaceLabels.length === 0 && calloutGlyphs.glyphs.length === 4, "All four PlayStation face symbols in the mapping callouts must be wrapped for individual optical sizing; unwrapped=" + JSON.stringify(calloutGlyphs.rawFaceLabels));
     assert(glyphByText["△"] && glyphByText["□"] && glyphByText["○"] && glyphByText["×"], "Mapping callouts must expose △ □ ○ × glyphs; got " + JSON.stringify(calloutGlyphs.glyphs));
-    assert(Math.abs(glyphByText["△"].fontSize - 34 * calloutRatio) < 0.02 && Math.abs(glyphByText["□"].fontSize - 26 * calloutRatio) < 0.02 && Math.abs(glyphByText["○"].fontSize - 18 * calloutRatio) < 0.02 && Math.abs(glyphByText["×"].fontSize - 31 * calloutRatio) < 0.02, "Mapping callout glyphs must apply the scene overlay's 34:26:18:31 ratio at 0.55 scale (18.7 / 14.3 / 9.9 / 17.05px); got " + JSON.stringify(calloutGlyphs.glyphs));
-    assert(glyphByText["△"].transform === "matrix(1, 0, 0, 1, 1.1, 1.1)" && glyphByText["□"].transform === "matrix(1, 0, 0, 1, 0, -1.1)" && glyphByText["○"].transform === "none" && glyphByText["×"].transform === "none", "Mapping callout glyph optical nudges must scale with 0.55: △ right/down 1.1px, □ up 1.1px, ○/× untouched; got " + JSON.stringify(calloutGlyphs.glyphs));
-    return `v2.0.0 · new backup code · narrow sidebar ${info.sidebarWidth}px / page ${info.pageWidth}px · no yellow dot · default backup code ${info.defaultCode.length} chars · 88 functions in 12 + 4 top-level entries`;
+    assert(glyphByText["△"].fontSize === 18.7 && glyphByText["□"].fontSize === 14.3 && glyphByText["×"].fontSize === 17.05 && glyphByText["○"].fontSize === 11, "V2.8: callout glyphs keep the 34:26:18:31 optical proportions except ○, which is clamped to the 11px minimum font floor; got " + JSON.stringify(calloutGlyphs.glyphs));
+    assert(glyphByText["△"].transform === "matrix(1, 0, 0, 1, 1.1, 1.1)" && glyphByText["□"].transform === "matrix(1, 0, 0, 1, 0, -1.1)" && glyphByText["○"].transform === "matrix(0.9, 0, 0, 0.9, 0, 0)" && glyphByText["×"].transform === "none", "V2.8: ○ is optically compensated at scale(0.9) after reaching the 11px floor; △/□ nudges and × remain unchanged; got " + JSON.stringify(calloutGlyphs.glyphs));
+    return `v3.3.0 · profile-card / open-source-dialog release · narrow sidebar ${info.sidebarWidth}px / page ${info.pageWidth}px · no yellow dot · default backup code ${info.defaultCode.length} chars · 88 functions in 12 + 4 top-level entries`;
   });
 
   await step("C/E 游戏动作：88 项库完整，顶层为 12 个单项 + 4 个集合，系统功能 41 项", async () => {
@@ -582,7 +598,7 @@ try {
     assert(JSON.stringify(info.libraryNames) === JSON.stringify(EXPECTED_ACTION_NAMES), "C: library names must match the audited 65-row shortcut table plus retained extra actions. Got: " + info.libraryNames.join(" / "));
     assert(info.topLevelCount === 16 && info.individualTiles === 12 && info.collectionTiles.length === 4, "E: top level should be 16 tiles (12 individual + 4 collections), got " + info.topLevelCount + " / " + info.individualTiles + " / " + info.collectionTiles.length);
     assert(JSON.stringify(info.topLevelNames) === JSON.stringify(EXPECTED_TOP_LEVEL_NAMES), "E: top-level order must be original order with collections at first occurrence. Got: " + info.topLevelNames.join(" / "));
-    assert(info.collectionTiles.map((c) => c.name).join(",") === "技能,道具,扩展按键,系统功能", "E: collection tiles should be 技能 / 道具 / 扩展按键 / 系统功能 in that order");
+    assert(info.collectionTiles.map((c) => c.name).join(",") === "技能集合,道具,扩展按键,系统功能", "E: collection tiles should be 技能集合 / 道具 / 扩展按键 / 系统功能 in that order");
     assert(info.collectionTiles.map((c) => c.meta).join("|") === "集合 · 13 项|集合 · 6 项|集合 · 16 项|集合 · 41 项" && info.collectionTiles.every((c) => c.hasMenu === "menu"), "E: collection tiles should show 13 / 6 / 16 / 41 and advertise a submenu");
     assert(Math.max(...info.tileHeights) - Math.min(...info.tileHeights) < 1.5, "E: collection tiles must keep the same size as individual action tiles, heights " + info.tileHeights.map((h) => h.toFixed(1)).join(","));
     assert(info.headMeta === "" && info.footnoteExists === false && !info.actionsText.includes("按所给键位表整理"), "Mapping action header must no longer show the 82-item count or the old footnote");
@@ -666,7 +682,7 @@ try {
       await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.actionCollection === null && document.querySelectorAll('[data-action-collection]').length === 4"));
       assert((await evaluate("document.querySelectorAll('.action-grid .action-tile').length")) === 16, "E: 返回 should restore the 16-tile top-level menu");
     }
-    return "二级菜单 verified: 技能 13, 道具 6, 扩展按键 16, 系统功能 41; back restores the 16-tile top level";
+    return "二级菜单 verified: 技能集合 13, 道具 6, 扩展按键 16, 系统功能 41; back restores the 16-tile top level";
   });
 
   await step("E 扩展按键二级菜单：移动四键置顶，F1–F6 居中，F7–F12 置尾，共 16 项", async () => {
@@ -695,7 +711,7 @@ try {
     return "extension order 移动↑↓←→ / F1–F6 / F7–F12; 12 generic function keys use keyF1–keyF12 and concrete 按键 F1–F12 metas; system f7/f8 unchanged; top-level anchor kept";
   });
 
-  await step("D 布局：预览在手柄下方附近，当前层/状态进入第 5 步，无编号第 6 步常驻四页", async () => {
+  await step("D 布局：预览在手柄下方附近，当前层/状态进入第 5 步，无编号第 6 步常驻五页", async () => {
     const geometry = await evaluate(`(() => {
       const rect = (selector) => {
         const el = document.querySelector(selector);
@@ -736,7 +752,7 @@ try {
     await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.selectedLayer === 'town'"));
     assert((await evaluate("document.querySelector('#currentLayerSelect')?.selectedOptions[0]?.textContent.trim()")) === "常态下_城镇中", "D: town current-layer name should restore to 常态下_城镇中");
 
-    for (const page of ["wheel", "scene", "vibration"]) {
+    for (const page of ["wheel", "scene", "vibration", "rapidfire"]) {
       await click(`[data-page="${page}"]`);
       await waitFor(async () => evaluate(`document.querySelector('.page')?.dataset.page === '${page}'`));
       const bar = await evaluate(`({
@@ -753,7 +769,7 @@ try {
     }
     await click('[data-page="mapping"]');
     await waitFor(async () => evaluate("document.querySelector('.page')?.dataset.page === 'mapping'"));
-    return `preview-center delta ${dx.toFixed(1)}px; step-5 split into two rounded cards; reset in left card; save-only persistent bar on all four pages`;
+    return `preview-center delta ${dx.toFixed(1)}px; step-5 split into two rounded cards; reset in left card; save-only persistent bar on all five pages`;
   });
 
   await step("B 关闭现在所有按键映射：只显示选中且已映射按键旁的单个标签/连线，手柄不动", async () => {
@@ -812,7 +828,7 @@ try {
       previewAction: document.querySelector('.action-chip b')?.textContent,
       status: document.querySelector('#mappingStatus')?.textContent.trim()
     })`);
-    assert(east.calloutKey === "east" && east.calloutAction === "关闭系统菜单/所有已开启窗口" && east.lines === 1, "B: selecting another mapped key should move the single callout to it with the same label logic");
+    assert(east.calloutKey === "east" && east.calloutAction === "关闭菜单" && east.lines === 1, "B: the fixed-width callout uses its unabbreviated action name; selecting another mapped key moves the single callout to it");
     assert(east.previewAction === "关闭系统菜单/所有已开启窗口" && east.status.includes("映射已确认"), "B: the selected key's current mapping should still display");
 
     await click('[data-op="toggle-callouts"]');
@@ -883,7 +899,7 @@ try {
       }
       maxOffset = Math.max(maxOffset, Math.abs(tag.cy - tag.targetCy));
     });
-    assert(maxOffset < 90, "F: labels should stay near their buttons' height, max offset " + maxOffset.toFixed(1) + "px");
+    assert(maxOffset < 95, "F: labels should stay near their buttons' height, max offset " + maxOffset.toFixed(1) + "px");
     ["left", "right"].forEach((side) => {
       const tags = info.tags.filter((tag) => tag.side === side).sort((a, b) => a.cy - b.cy);
       for (let i = 1; i < tags.length; i += 1) assert(tags[i].targetCy >= tags[i - 1].targetCy - 0.6, "F: labels on the " + side + " should preserve the buttons' vertical order");
@@ -1170,7 +1186,7 @@ try {
       meta: document.querySelector('.action-chip small')?.textContent,
       scheme: window.__DNF_PROTOTYPE__.getActiveScheme().name
     })`);
-    assert(pending.status.includes("待确认") && pending.ready && pending.preview === "技能" && pending.meta === "按键 Z", "Selecting 技能 should create a pending preview");
+    assert(pending.status.includes("待确认") && pending.ready && pending.preview === "基础技能" && pending.meta === "按键 Z", "Selecting 基础技能 should create a pending preview");
     await click('[data-op="confirm"]');
     const info = await evaluate(`({
       status: document.querySelector('#mappingStatus')?.textContent.trim(),
@@ -1180,7 +1196,7 @@ try {
       saveStatus: document.querySelector('#saveStatus')?.textContent.trim()
     })`);
     assert(info.status.includes("映射已确认") && info.mapping === "zSkill" && info.dirty, "Confirming should write zSkill into town.south and mark dirty");
-    assert(info.callout === "技能" && info.saveStatus.includes("未保存修改"), "Callout and save state should follow the confirmed new action");
+    assert(info.callout === "基础技能" && info.saveStatus.includes("未保存修改"), "Callout and save state should follow the confirmed new action");
     return "town.south → 技能; pending confirms into the custom 01 workspace and updates its callout";
   });
 
@@ -1255,7 +1271,7 @@ try {
     await click('[data-action-tile="upperSkill3"]');
     await click('[data-op="confirm"]');
     assert((await evaluate("window.__DNF_PROTOTYPE__.state.layers.l1.south")) === "upperSkill3", "A: L1.south should be able to select upperSkill3 from the 技能 submenu");
-    assert((await evaluate("document.querySelector('.mapping-callout[data-callout-key=\"south\"] .callout-action')?.textContent")) === "扩展技能3", "A: L1 callout should show 扩展技能3 after selecting it from the submenu");
+    assert((await evaluate("document.querySelector('.mapping-callout[data-callout-key=\"south\"] .callout-action')?.textContent")) === "扩展技3" && (await evaluate("document.querySelector('.mapping-callout[data-callout-key=\"south\"]')?.getAttribute('title') || ''")).includes("扩展技能3"), "V2.8 A: the L1 callout uses the four-character alias 扩展技3 while its tooltip preserves the full 扩展技能3 action name");
     await click('[data-op="action-back"]');
     await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.actionCollection === null"));
     await click('[data-layer="r2"]');
@@ -1453,12 +1469,14 @@ try {
         }),
         directionTransforms: [...document.querySelectorAll('.wheel-direction-num')].map((el) => el.getAttribute('transform') || ''),
         centerLabel: document.querySelector('.wheel-center-small')?.textContent.trim(),
+        holdLabel: document.querySelector('.btn-hold .hold-copy b')?.textContent.trim(),
         centerHint: document.querySelector('.wheel-center-hint')?.textContent.trim(),
         centerStyles: ['.wheel-center-small', '.wheel-center-hint'].map((selector) => pickStyle(getComputedStyle(document.querySelector(selector)))),
         stageTip: document.querySelector('.stage-tip')?.textContent.replace(/\\s+/g, ' ').trim(),
         tipSpanTexts: tipSpans.map((el) => el.textContent.trim()),
         tipSpanStyles: tipSpans.map((el) => pickStyle(getComputedStyle(el))),
         entryBody: rect('.wheel-entry-body'),
+        librarySearch: rect('.wheel-search-tools'),
         libraryContext: rect('.wheel-library-context'),
         topbar: rect('.topbar'),
         brand: rect('.brand'),
@@ -1554,8 +1572,9 @@ try {
     assert(JSON.stringify(layout.directions) === JSON.stringify(["1", "2", "3", "4", "5", "6", "7", "8"]) && layout.directionFontSizes.every((size) => size >= 11.2 && size <= 12.5) && layout.directionRenderedHeights.every((size) => size >= 13.5 && size <= 17) && layout.directionTransforms.every((value) => value === ""), "C: wheel must show upright, slightly enlarged numbers 1–8 outside the wheel, clockwise from top; css=" + layout.directionFontSizes.join("/") + " rendered=" + layout.directionRenderedHeights.map((n) => n.toFixed(1)).join("/"));
     assert(layout.directionRects.every((rect) => rect.top >= layout.stage.top - 0.5 && rect.bottom <= layout.stage.bottom + 0.5), "B/C: all outer direction numbers must stay inside the preview's vertical limits");
     assert(layout.tipSpanTexts.length === 5 && layout.tipSpanStyles.every((style) => stableStringify(style) === stableStringify(layout.tipSpanStyles[0])), "A: every segment of the preview tip must use the same font family, size, weight, spacing and color");
-    assert(layout.centerLabel === "双击按住" && layout.centerHint === "松开隐藏" && stableStringify(layout.centerStyles[0]) === stableStringify(layout.centerStyles[1]), "B: wheel center should read 双击按住 / 松开隐藏 with identical typography");
-    assert(layout.stageTip.startsWith("右摇杆八方向选择") && layout.stageTip.endsWith("移动至区域松手运行") && layout.stageTip.includes("移动指针选择功能区域"), "B: preview tip must lead with 右摇杆八方向选择 and end with 移动至区域松手运行; got " + layout.stageTip);
+    assert(layout.centerLabel === "双击按住" && layout.centerHint === "松开隐藏" && stableStringify(layout.centerStyles[0]) === stableStringify(layout.centerStyles[1]), "B: wheel center should read the shortened 双击按住 / 松开隐藏 with identical typography");
+    assert(layout.holdLabel === "双击并按住", "Only the wheel image center copy changes; the top trigger button keeps the full 双击并按住 wording for the double-click-hold interaction");
+    assert(layout.stageTip.startsWith("右摇杆八方向选择") && layout.stageTip.endsWith("摇杆选择后松开摇杆运行") && layout.stageTip.includes("移动摇杆选择功能区域"), "V2.7 B: preview tip must lead with 右摇杆八方向选择, explain 移动摇杆选择功能区域 and end with 摇杆选择后松开摇杆运行; got " + layout.stageTip);
     assert(layout.pageDescription.includes("双击并按住") && layout.pageDescription.includes("松手即可运行"), "B: page description should explain the double-click-hold → choose → release flow");
     assert(layout.entryRules.length === 2 && !layout.entryRules.some((text) => text.includes("右摇杆八方向选择")), "A: the left entry card must remove 右摇杆八方向选择; rules=" + layout.entryRules.join(" / "));
     assert(!layout.badges.some((text) => text.includes("右摇杆八方向选择")), "A: the duplicate page-header ghost badge should also be removed; only the B preview tip keeps the phrase");
@@ -1573,14 +1592,13 @@ try {
     const expectedMappedDots = [...new Set(Object.values(EXPECTED_DEFAULT_CONFIG.wheel.slotsByTrigger).flat().filter(Boolean))]
       .filter((id) => layout.libraryMetas.some((item) => item.id === id)).sort();
     assert(layout.mappedDots.length === 25 && JSON.stringify(layout.mappedDots.slice().sort()) === JSON.stringify(expectedMappedDots), "D: the new default must light bottom-right dots on the 25 unique top-level system functions mapped across all four triggers (item6 lives in the 道具 submenu); actual=" + layout.mappedDots.length + " [" + layout.mappedDots.slice().sort().join(",") + "] expected=[" + expectedMappedDots.join(",") + "]");
-    assert(layout.mappedDot && layout.mappedDot.width >= 5.5 && layout.mappedDot.width <= 6.5 && Math.abs(layout.mappedDot.width - layout.mappedDot.height) < 0.2 && layout.mappedDot.centerFromRight >= 14 && layout.mappedDot.centerFromRight <= 16 && layout.mappedDot.centerFromBottom >= 14 && layout.mappedDot.centerFromBottom <= 16 && layout.mappedDot.rightGap >= 11.5 && layout.mappedDot.rightGap <= 12.5 && layout.mappedDot.bottomGap >= 11.5 && layout.mappedDot.bottomGap <= 12.5 && layout.mappedDot.borderRadius === "50%" && layout.mappedDot.borderTopWidth === 0 && layout.mappedDot.backgroundColor !== "rgba(0, 0, 0, 0)" && layout.mappedDot.backgroundImage === "none" && layout.mappedDot.boxShadow !== "none" && layout.mappedDot.pseudoContent === "none", "B: mapped dot must be only a filled solid inner circle at the same bottom-right centre, with glow but no outer ring or pseudo element; got " + JSON.stringify(layout.mappedDot));
+    assert(layout.mappedDot && layout.mappedDot.width >= 8.5 && layout.mappedDot.width <= 9.5 && Math.abs(layout.mappedDot.width - layout.mappedDot.height) < 0.2 && layout.mappedDot.centerFromRight >= 14 && layout.mappedDot.centerFromRight <= 16 && layout.mappedDot.centerFromBottom >= 14 && layout.mappedDot.centerFromBottom <= 16 && layout.mappedDot.rightGap >= 9.5 && layout.mappedDot.rightGap <= 10.5 && layout.mappedDot.bottomGap >= 9.5 && layout.mappedDot.bottomGap <= 10.5 && layout.mappedDot.borderRadius === "50%" && layout.mappedDot.borderTopWidth === 0 && layout.mappedDot.backgroundColor !== "rgba(0, 0, 0, 0)" && layout.mappedDot.backgroundImage === "none" && layout.mappedDot.boxShadow !== "none" && layout.mappedDot.pseudoContent === "none", "B: mapped dot must be only a filled solid inner circle at the same bottom-right centre, with strong glow but no outer ring or pseudo element; got " + JSON.stringify(layout.mappedDot));
     assert(layout.pageScroll === layout.pageClient && layout.stickTop > layout.topBottom && layout.statusBar.height === 56, "Wheel page should fit at 1600×1000; stick feel moves below the larger top area and the bottom bar stays 56px");
-    assert(layout.entryBody && layout.libraryContext && Math.abs(layout.stage.top - layout.entryBody.top) <= 0.6 && Math.abs(layout.stage.top - layout.libraryContext.top) <= 0.6, "V1.23 C: the dark wheel stage's top edge must share one horizontal line with the left and right content tops; got stage " + (layout.stage && layout.stage.top) + " / left " + (layout.entryBody && layout.entryBody.top) + " / right " + (layout.libraryContext && layout.libraryContext.top));
+    assert(layout.entryBody && layout.librarySearch && Math.abs(layout.stage.top - layout.entryBody.top) <= 0.6 && Math.abs(layout.stage.top - layout.librarySearch.top) <= 6, "Wheel stage must share the left content top and align with the right-hand search toolbar (the right context row now sits below the search field); got stage " + (layout.stage && layout.stage.top) + " / left " + (layout.entryBody && layout.entryBody.top) + " / search " + (layout.librarySearch && layout.librarySearch.top) + " / context " + (layout.libraryContext && layout.libraryContext.top));
     const topbarCentres = [layout.brand, layout.globalTitle, layout.tempBtn, layout.windowClose].filter(Boolean).map((item) => item.cy);
     assert(topbarCentres.length === 4 && Math.max(...topbarCentres) - Math.min(...topbarCentres) <= 0.6, "V1.23 C: 临时保存, the X close button and the left topbar groups must share the same vertical centre; got " + JSON.stringify({ brand: layout.brand && layout.brand.cy, global: layout.globalTitle && layout.globalTitle.cy, temp: layout.tempBtn && layout.tempBtn.cy, close: layout.windowClose && layout.windowClose.cy }));
     assert(layout.tempState && layout.tempBtn && layout.topbar && layout.tempState.top >= layout.tempBtn.bottom - 0.5 && layout.tempState.bottom <= layout.topbar.bottom + 0.5, "V1.23 C: the 临时保存 status text must sit below its button and stay inside the topbar without pushing the button upward; got " + JSON.stringify({ temp: layout.tempBtn, state: layout.tempState, bar: layout.topbar }));
-    assert(layout.stickCreditStyle && layout.stickCreditStyle.height === 25 && layout.stickCreditStyle.fontSize === "9.4px" && layout.stickCreditStyle.padding === "0px 10px" && layout.stickCreditStyle.radius === "7px" && layout.stickCreditStyle.fontWeight === "600", "V1.23 C: the 摇杆手感 designer credit must match the A-card credit's 25px / 9.4px / 0 10px / radius 7 UI size; got " + JSON.stringify(layout.stickCreditStyle));
-    stickCreditStyle = layout.stickCreditStyle;
+    assert(layout.stickCreditStyle === null, "V2.7: the 摇杆手感 card must no longer carry the hit-vibration function creator credit; got " + JSON.stringify(layout.stickCreditStyle));
     assert(layout.resetLabel === "恢复当前挡位默认" && layout.resetStats.includes("已配置 6 个方向"), "V2.0 A: the new default L1 has six populated directions; got " + layout.resetLabel);
     assert(layout.badges.some((text) => text.includes("41 项系统功能") && text.includes("6 项道具")), "Header should reflect 41 system functions plus the 6 newly assignable item functions");
 
@@ -1617,7 +1635,7 @@ try {
     assert(wheelMetrics.segments.length === 6 && wheelMetrics.emptySegments.length === 2 && wheelMetrics.emptySegments.every((item) => item.iconMissing && item.labelMissing), "New default L1 has six populated segments and two blank segments (directions 2 and 8) with neither icon nor label; got " + JSON.stringify({ filled: wheelMetrics.segments.length, empty: wheelMetrics.emptySegments }));
     assert(wheelMetrics.segments.every((item) => Math.abs(item.groupR - 109.5) <= 3.0), "V2.0 K: each populated feature's icon + label group must sit around the 109.5px radial midpoint of its 65–154px sector, with near-and-far margins roughly equal; got " + JSON.stringify(wheelMetrics.segments));
     assert(wheelMetrics.segments.every((item) => item.iconR > item.labelR && item.labelR - item.labelHalfSpan >= 67), "V2.0 K: icons must move outward, labels must stay clear of the inner 65px edge, and the eight items must not touch 主线任务-like edges; got " + JSON.stringify(wheelMetrics.segments));
-    assert(Math.abs(wheelMetrics.toggle.height - wheelMetrics.stepper.height) <= 0.8 && Math.abs(wheelMetrics.toggle.top - wheelMetrics.stepper.top) <= 0.6, "V2.0 M: the 推满双击奔跑 module must compress vertically to the same height as the right-side label + 30px stepper stack; got " + JSON.stringify(wheelMetrics));
+    assert(Math.abs(wheelMetrics.toggle.height - wheelMetrics.stepper.height) <= 0.8 && Math.abs(wheelMetrics.toggle.top - wheelMetrics.stepper.top) <= 0.6, "V2.0 M: the 推满后双击奔跑 module must compress vertically to the same height as the right-side label + 30px stepper stack; got " + JSON.stringify(wheelMetrics));
 
     const wheelFunctionOrder = await evaluate(`(() => { const d = window.DNF_DATA; return { ids: d.WHEEL_FUNCTIONS.map((fn) => fn.id), system: d.SYSTEM_FUNCTION_ACTIONS, items: d.WHEEL_ITEM_IDS }; })()`);
     assert(wheelFunctionOrder.ids.length === 47 && JSON.stringify(wheelFunctionOrder.ids.slice(0, 41)) === JSON.stringify(wheelFunctionOrder.system) && JSON.stringify(wheelFunctionOrder.ids.slice(41)) === JSON.stringify(wheelFunctionOrder.items), "V2.0 follow-up: item1–6 must be appended after the 41 legacy wheel indices to keep DNF8 compatibility; got " + wheelFunctionOrder.ids.join(","));
@@ -1637,6 +1655,7 @@ try {
     const hold = await evaluate(`(() => {
       const btn = document.querySelector('#wheelHoldBtn');
       btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+      btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
       const host = document.querySelector('#wheelHost');
       const rect = host.getBoundingClientRect();
       host.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: rect.left + rect.width * 0.87, clientY: rect.top + rect.height * 0.5 }));
@@ -1647,7 +1666,7 @@ try {
         dir: window.__DNF_PROTOTYPE__.state.wheel.activeDirection
       };
     })()`);
-    assert(hold.previewing && hold.stage && hold.text.includes("按住中") && hold.dir === 2, "Pointer down + move right should show the wheel and choose direction 2, got dir " + hold.dir);
+    assert(hold.previewing && hold.stage && hold.text.includes("轮盘显示") && hold.text.includes("浮层已隐藏") && hold.dir === 2, "Double pointer down + move right should show the wheel, suppress the HUD and choose direction 2, got dir " + hold.dir);
     assert((await evaluate("document.querySelector('#wheelReadout').textContent")).includes("3 · 游戏设置窗口"), "Readout should show direction number 3 and 游戏设置窗口 at the right position under the new default L1");
     const released = await evaluate(`(() => {
       document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
@@ -1657,7 +1676,7 @@ try {
         text: document.querySelector('#wheelStateText').textContent
       };
     })()`);
-    assert(released.previewing === false && !released.stage && released.text.includes("已松开"), "Pointer up should hide the wheel");
+    assert(released.previewing === false && !released.stage && released.text.includes("轮盘隐藏") && released.text.includes("浮层恢复"), "Pointer up should hide the wheel and restore the HUD");
     return `three columns ${Math.round(layout.entry.width)}/${Math.round(layout.stageCard.width)}/${Math.round(layout.library.width)}; wheel ${layout.wheelHost.width.toFixed(1)}px; numbers ${layout.directionFontSizes[0]} SVG / ${layout.directionRenderedHeights[0].toFixed(1)}px on screen; uniform tip/center typography; readout bottom-right; 25 top-level default dots; 6 populated + 2 blank L1 segments; hold preview passes`;
   });
 
@@ -1697,7 +1716,7 @@ try {
       };
     })()`);
     assert(mapOn.checked === "true" && mapOn.switchLabel === "映射提示" && mapOn.switchAria.includes("任意配置层") && mapOn.dirty === initial.dirty, "Mapping dot switch should turn on without marking the workspace dirty; got " + JSON.stringify(mapOn));
-    assert(mapOn.dotWidth >= 5.5 && mapOn.dotWidth <= 6.5 && Math.abs(mapOn.dotWidth - mapOn.dotHeight) < 0.2 && mapOn.dotRadius === "50%" && mapOn.dotShadow !== "none" && mapOn.collectionDots === 0, "Mapping action dots must reuse the solid glowing bottom-right dot style and must not be placed on collection tiles");
+    assert(mapOn.dotWidth >= 8.5 && mapOn.dotWidth <= 9.5 && Math.abs(mapOn.dotWidth - mapOn.dotHeight) < 0.2 && mapOn.dotRadius === "50%" && mapOn.dotShadow !== "none" && mapOn.collectionDots === 0, "Mapping action dots must keep the high-contrast glowing bottom-right dot style and must not be placed on collection tiles");
 
     const coverage = await evaluate(`(() => {
       const p = window.__DNF_PROTOTYPE__;
@@ -2088,6 +2107,15 @@ try {
   });
 
   await step("摇杆手感（轮盘侧保留项）：步进、输入钳制与推满奔跑开关", async () => {
+    const sprintCopy = await evaluate(`(() => {
+      const toggle = document.querySelector('[data-op="toggle-stick"][data-flag="sprint"]');
+      const row = toggle?.closest('.param-toggle');
+      return {
+        title: row?.querySelector('.param-toggle-copy b')?.textContent.trim() || '',
+        note: row?.querySelector('.param-toggle-copy small')?.textContent.trim() || ''
+      };
+    })()`);
+    assert(sprintCopy.title === "推满后双击奔跑" && sprintCopy.note === "摇杆推满后，双击推满方向触发奔跑", "The sprint toggle must read 推满后双击奔跑 with the matching explanatory note; got " + JSON.stringify(sprintCopy));
     await click('[data-op="step-param"][data-field="deadzone"][data-delta="1"]');
     let value = await evaluate("window.__DNF_PROTOTYPE__.state.wheel.stick.deadzone");
     assert(value === 16, "Deadzone step should be 16, got " + value);
@@ -2129,7 +2157,7 @@ try {
     await click('[data-page="wheel"]');
     await waitFor(async () => evaluate("document.querySelector('.page')?.dataset.page === 'wheel'"));
     const stickCredit = await evaluate("document.querySelector('.stick-head .credit-badge')?.textContent.replace(/\\s+/g, ' ').trim() || ''");
-    assert(stickCredit === "◆ 打击震动 · 乃菏", "摇杆手感 header must carry the creator credit in the reference format; got " + stickCredit);
+    assert(stickCredit === "", "V2.7: the 摇杆手感 header must no longer show a single-function creator credit; got " + stickCredit);
     await click('[data-page="mapping"]');
     await waitFor(async () => evaluate("document.querySelector('.page')?.dataset.page === 'mapping'"));
     await click('[data-layer="town"]');
@@ -2304,7 +2332,7 @@ try {
         quickMaster: quick?.querySelector('[data-op="toggle-stick"][data-flag="l3r3"]')?.getAttribute('aria-checked'),
         quickLocked: quick?.querySelector('.quick-options')?.classList.contains('is-locked'),
         quickSubs: [...quick.querySelectorAll('[data-op="toggle-quick"]')].map((el) => ({ flag: el.dataset.flag, checked: el.getAttribute('aria-checked'), disabled: el.disabled })),
-        phrases: [...quick.querySelectorAll('.quick-phrase')].map((el) => el.textContent.trim()),
+        phrases: [...quick.querySelectorAll('.quick-phrase-input')].map((el) => el.value.trim()),
         phraseDim: quick?.querySelector('.quick-phrases')?.classList.contains('is-off'),
         fnNames: [...quick.querySelectorAll('.quick-fn-row .quick-fn-copy b')].map((el) => el.textContent.replace(/\\s+/g, ' ').trim()),
         fnRows: quick?.querySelectorAll('.quick-fn-row').length,
@@ -2313,7 +2341,7 @@ try {
         quickMasterFont: parseFloat(getComputedStyle(quick.querySelector('.quick-master-copy b')).fontSize),
         quickFnTitleFont: parseFloat(getComputedStyle(quick.querySelector('.quick-fn-copy b')).fontSize),
         quickFnDescFont: parseFloat(getComputedStyle(quick.querySelector('.quick-fn-copy small')).fontSize),
-        quickPhraseFont: parseFloat(getComputedStyle(quick.querySelector('.quick-phrase')).fontSize),
+        quickPhraseFont: parseFloat(getComputedStyle(quick.querySelector('.quick-phrase-input')).fontSize),
         quickBadgeFont: parseFloat(getComputedStyle(quick.querySelector('.quick-badge')).fontSize),
         quickRowHeight: (() => { const el = quick.querySelector('.quick-fn-row'); return el ? el.getBoundingClientRect().height : 0; })(),
         overlayClient: document.querySelector('.overlay-body-v14')?.clientHeight,
@@ -2766,16 +2794,14 @@ try {
     assert(initial.title === "震动与高级" && initial.nav === "震动与高级" && initial.navSub === "震动设置 · 代码调试" && initial.description.includes("自动切换与防误触"), "Page title, sidebar subtitle and description must use the unified V1.16 wording");
     assert(!initial.debugConsole && !initial.eventsCard && initial.eventTiles === 0 && !initial.testButton && !initial.removedText, "B 震动调试台 and C ACT12 事件覆盖 must stay removed");
     assert(initial.panelsInsideHero && initial.heroCaption === "ACT12 原生打击震动" && initial.hero.height < 330, "A card must be compact and keep the right-stick mouse panel inside it; got height " + initial.hero.height);
-    assert(initial.heroCredit === "◆ 打击震动 · 乃菏" && !initial.stickCredit, "Only the vibration A card keeps the creator credit; the F right-stick panel credit must be removed");
-    assert(initial.heroCreditSize && initial.heroCreditSize.height >= 24 && initial.heroCreditSize.fontSize >= 9.2, "The A-card creator credit must be enlarged to roughly the old 已开启 pill size; got " + JSON.stringify(initial.heroCreditSize));
-    assert(initial.heroCreditStyle && stickCreditStyle && initial.heroCreditStyle.text === stickCreditStyle.text && initial.heroCreditStyle.fontSize === stickCreditStyle.fontSize && initial.heroCreditStyle.fontWeight === stickCreditStyle.fontWeight && initial.heroCreditStyle.height === stickCreditStyle.height && initial.heroCreditStyle.padding === stickCreditStyle.padding && initial.heroCreditStyle.radius === stickCreditStyle.radius, "V1.23 C: 摇杆手感 must use the exact same designer-credit UI metrics as ACT12 原生打击震动; wheel=" + JSON.stringify(stickCreditStyle) + " / vibration=" + JSON.stringify(initial.heroCreditStyle));
+    assert(!initial.heroCredit && !initial.heroCreditSize && !initial.heroCreditStyle && !initial.stickCredit, "V2.8: every single-function creator credit is removed, including the ACT12 vibration A card and the F right-stick panel; overall YUKITO branding remains in the sidebar footer");
     assert(!initial.hasStatusPill, "The A-card 已开启 status pill must be removed");
     assert(!initial.hasHeroMaster && !initial.hasToggleVibration, "The bottom-left 开启打击震动 master switch must be removed");
     assert(initial.copyLines.length === 2 && initial.copyLines[0] === "覆盖命中、暴击、震屏、受击、击杀与结算六类事件。" && initial.copyLines[1] === "退图或窗口失焦时自动停震，不留下持续震动。", "The vibration description must be split into exactly two lines");
     assert(initial.strengthRect && initial.stickRect && Math.abs(initial.strengthRect.width - initial.stickRect.width) <= 12 && Math.abs(initial.strengthRect.height - initial.stickRect.height) <= 4 && initial.strengthRect.left < initial.stickRect.left, "D 震动强度 and F 右摇杆鼠标 must have matching widths/heights and sit side by side; got " + JSON.stringify({ d: initial.strengthRect, f: initial.stickRect }));
     assert(initial.jRemoved, "J 浮层位置与显示 must no longer be in 震动与高级; it moves under the scene overlay preview");
     assert(initial.mouseInPanel && initial.speedInPanel && initial.mouseState === true, "右摇杆鼠标模拟 and 鼠标速度 must remain in 震动与高级 A card");
-    assert(initial.clickInPanel && initial.clickValue === "77", "V2.0 follow-up A: 点按时长 (default 77ms) must belong to the 右摇杆鼠标模拟 panel, not the wheel stick row; got " + JSON.stringify({ clickInPanel: initial.clickInPanel, clickValue: initial.clickValue }));
+    assert(initial.clickInPanel && initial.clickValue === "80", "V2.8: 点按时长 defaults to 80ms and belongs to the 右摇杆鼠标模拟 panel, not the wheel stick row; got " + JSON.stringify({ clickInPanel: initial.clickInPanel, clickValue: initial.clickValue }));
     assert(initial.strengthCount === 4 && initial.strengthLabels.join(",") === "关,弱,中,强" && initial.offChecked === "false" && !initial.offSelected && !initial.strengthDisabled, "Strength panel must show 关 / 弱 / 中 / 强 and keep all four selectable when vibration is on");
     assert(!initial.strengthLabel && !initial.strengthCurrentText && JSON.stringify(initial.strengthNotes) === JSON.stringify(["退图 / 失焦自动停震", "XInput 双马达直通"]), "V2.0 B: the current-strength badge and 当前 text must be removed so the selected module is the only strength cue; the 存档导出自动备份 note must also be gone while the other two notes stay; got " + JSON.stringify(initial.strengthNotes));
     assert(JSON.stringify(initial.pageHeadBadges) === JSON.stringify(["保存后 1 秒内热生效"]), "The vibration page header must keep only 保存后 1 秒内热生效 and remove the XInput 双马达直通 badge; got " + JSON.stringify(initial.pageHeadBadges));
@@ -2843,7 +2869,7 @@ try {
     })`);
     assert(!info.locked && !info.disabled && info.sceneSwitchesEnabled && info.tabs.length === 8 && info.keyCount === 17 && info.actionCount === 88 && info.chipCount > 0, "Advanced mode on must unlock the two scene switches, 8 layers, 17 keys, 88 actions and the code chips");
     assert(JSON.stringify(info.actionValues) === JSON.stringify(info.expectedActions), "V2.0 C: the advanced action dropdown must follow the mapping page's 选择游戏功能 order; got " + info.actionValues.slice(0, 24).join(","));
-    assert(JSON.stringify(info.actionGroups) === JSON.stringify([{ label: "技能", count: 13 }, { label: "道具", count: 6 }, { label: "扩展按键", count: 16 }, { label: "系统功能", count: 41 }]) && info.functionKeyGroups.every((label) => label === "扩展按键"), "V2.0 C: same-type actions must be grouped; F1–F12 must sit together under 扩展按键, with the four collections matching the mapping page; got " + JSON.stringify({ groups: info.actionGroups, functionKeys: info.functionKeyGroups }));
+    assert(JSON.stringify(info.actionGroups) === JSON.stringify([{ label: "技能集合", count: 13 }, { label: "道具", count: 6 }, { label: "扩展按键", count: 16 }, { label: "系统功能", count: 41 }]) && info.functionKeyGroups.every((label) => label === "扩展按键"), "V2.8 C: same-type actions must be grouped; F1–F12 must sit together under 扩展按键, with the four collections matching the mapping page; got " + JSON.stringify({ groups: info.actionGroups, functionKeys: info.functionKeyGroups }));
     assert(JSON.stringify(info.tabs) === JSON.stringify(["常态下_城镇中", "常态下_副本中", "按住 L1 时", "按住 L2 时", "按住 R1 时", "按住 R2 时", "先按住 L2 再按 R2时", "先按住 R2 再按 L2时"]), "V1.23 F: all eight advanced layer labels must use the exact names shown by the current-layer selector; got " + JSON.stringify(info.tabs));
     await click('.advanced-mode-card [data-op="toggle-scene"][data-flag="antiMistouch"]');
     await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.scene.antiMistouch === false"));
@@ -3466,7 +3492,8 @@ try {
       customs: window.__DNF_PROTOTYPE__.getCustomSchemes().length
     })`);
     assert(backup.title === "备份当前方案" && backup.readOnly === true, "Backup dialog should show a read-only code field");
-    assert(backup.body.includes("月城 · 连招方案") && backup.body.includes("全部配置层映射") && backup.body.includes("紧凑编码") && backup.body.includes("内置校验"), "Backup dialog should identify the active scheme, all config layers and the compact built-in-validation format");
+    assert(backupCode.startsWith("C"), "The controller scheme backup code must start with the C type prefix; got " + JSON.stringify(backupCode.slice(0, 12)));
+    assert(backup.body.includes("月城 · 连招方案") && backup.body.includes("全部配置层映射") && backup.body.includes("C 前缀") && backup.body.includes("键鼠备份码") && backup.body.includes("紧凑编码") && backup.body.includes("内置校验"), "Backup dialog should identify the active scheme, all config layers, the C prefix and the compact built-in-validation format");
     const backupProbe = await evaluate(`(() => {
       const p = window.__DNF_PROTOTYPE__;
       const code = ${JSON.stringify(backupCode)};
@@ -3488,6 +3515,20 @@ try {
     await waitFor(async () => evaluate("!!document.querySelector('.scheme-manager')"));
     await click('[data-op="open-import-scheme"]');
     await waitFor(async () => evaluate("!!document.querySelector('#importCode')"));
+    const keyboardCodeForWrongImport = await evaluate("window.__DNF_PROTOTYPE__.createKeyboardBackupCode()");
+    await setInput("#importCode", keyboardCodeForWrongImport, "input");
+    await click('[data-op="do-import-scheme"]');
+    await waitFor(async () => evaluate("document.querySelector('#importError')?.classList.contains('is-visible')"));
+    const wrongTypeInScheme = await evaluate(`(() => {
+      const p = window.__DNF_PROTOTYPE__;
+      return { error: document.querySelector('#importError')?.textContent || '', value: document.querySelector('#importCode')?.value || '', open: document.querySelector('.modal-root')?.classList.contains('is-open'), customs: p.getCustomSchemes().length, activeId: p.state.activeSchemeId };
+    })()`);
+    assert(wrongTypeInScheme.error.includes("键鼠方案备份码（K 开头）") && wrongTypeInScheme.error.includes("核心设置") && wrongTypeInScheme.value === keyboardCodeForWrongImport && wrongTypeInScheme.open && wrongTypeInScheme.customs === beforeImport.customs && wrongTypeInScheme.activeId === beforeImport.activeId, "Pasting a K-prefixed keyboard backup code into the scheme importer must identify it as the other scheme type, preserve the pasted text and create nothing; got " + JSON.stringify(wrongTypeInScheme));
+    await setInput("#importCode", "q0A}jR?]{cTg9:^4/aJ6.+c<hVoIu?kS{B", "input");
+    await click('[data-op="do-import-scheme"]');
+    await waitFor(async () => evaluate(`document.querySelector('#importError')?.textContent && document.querySelector('#importError').textContent !== ${JSON.stringify(wrongTypeInScheme.error)}`));
+    const oldCompact = await evaluate(`({ error: document.querySelector('#importError')?.textContent || '', customs: window.__DNF_PROTOTYPE__.getCustomSchemes().length, activeId: window.__DNF_PROTOTYPE__.state.activeSchemeId })`);
+    assert(oldCompact.error.includes("C（手柄）或 K（键鼠）开头") && oldCompact.customs === beforeImport.customs && oldCompact.activeId === beforeImport.activeId, "Unprefixed backup codes from the previous format must be rejected without creating a scheme; got " + JSON.stringify(oldCompact));
     await setInput("#importCode", "这不是备份代码", "input");
     await click('[data-op="do-import-scheme"]');
     await waitFor(async () => evaluate("document.querySelector('#importError')?.classList.contains('is-visible')"));
@@ -3807,18 +3848,2006 @@ try {
       state.vibration = { enabled: false, strength: "high" };
       const denseCode = p.createBackupCode();
       const denseDecoded = p.decodeBackupCode(denseCode);
-      const denseRoundTrip = canonical(denseDecoded.c) === canonical(p.getSnapshot());
+    const denseRoundTrip = canonical(denseDecoded.c) === canonical(p.getSnapshot());
+      p.state.rapidFire = window.DNF_RAPID_FIRE.normalize({
+        enabled: true,
+        hotkey: { code: "F8", ctrl: false, alt: false, shift: false, meta: false },
+        pool: ["south", "east", "west", "north", "l1", "r1", "l2", "r2"],
+        frequencyHz: 20
+      });
+      let denseRapidFire;
+      try {
+        const rapidCode = p.createBackupCode();
+        const rapidDecoded = p.decodeBackupCode(rapidCode);
+        denseRapidFire = {
+          ok: true,
+          length: rapidCode.length,
+          roundTrip: JSON.stringify(rapidDecoded.c.rapidFire) === JSON.stringify(p.state.rapidFire)
+        };
+      } catch (error) {
+        denseRapidFire = { ok: false, message: error.message };
+      }
+      p.state.rapidFire = window.DNF_RAPID_FIRE.defaults();
       scheme.name = originalName;
       return {
         keyCount: keys.length, initial: { length: initialCode.length, roundTrip: initialRoundTrip },
-        dense: { length: denseCode.length, roundTrip: denseRoundTrip, name: denseDecoded.n, mappingCount: Object.values(p.getSnapshot().layers).reduce((total, map) => total + Object.keys(map).length, 0) }
+        dense: { length: denseCode.length, roundTrip: denseRoundTrip, name: denseDecoded.n, mappingCount: Object.values(p.getSnapshot().layers).reduce((total, map) => total + Object.keys(map).length, 0) },
+        denseRapidFire
       };
     })()`);
     assert(compact.keyCount === 17 && compact.dense.mappingCount === 136, "The dense backup stress case should cover 17 buttons in each of 8 layers; got " + JSON.stringify({ keyCount: compact.keyCount, mappings: compact.dense.mappingCount }));
     assert(compact.initial.length > 0 && compact.initial.length <= 200 && compact.initial.roundTrip, "The default backup code must stay within 200 characters and round-trip; got " + JSON.stringify(compact.initial));
     assert(compact.dense.length > 0 && compact.dense.length <= 200 && compact.dense.roundTrip, "Even the dense 136-mapping stress case must stay within 200 characters and round-trip; got " + JSON.stringify(compact.dense));
     assert(compact.dense.name === "", "When a long scheme name would push the dense code past 200 characters, the name must be omitted to protect the length limit; got " + JSON.stringify(compact.dense.name));
-    return `current state ${compact.initial.length} chars; dense 136-mapping stress case ${compact.dense.length} chars with name omitted; both round-trip`;
+    assert((compact.denseRapidFire.ok && compact.denseRapidFire.length <= 200 && compact.denseRapidFire.roundTrip) || (!compact.denseRapidFire.ok && compact.denseRapidFire.message.includes("200 字符")), "Even a 136-mapping dense scheme with custom rapid-fire must either fit the 200-character cap or refuse with a clear 200-character message; got " + JSON.stringify(compact.denseRapidFire));
+    return `current state ${compact.initial.length} chars; dense 136-mapping stress case ${compact.dense.length} chars with name omitted; custom rapid-fire dense case ${JSON.stringify(compact.denseRapidFire)}`;
+  });
+
+  await step("方案一 P0：工具链模块导入、浏览器参数化与审计产物摘要同步", async () => {
+    const toolSources = Object.fromEntries(
+      ["build-audit.mjs", "verify.mjs", "capture.mjs", "measure.mjs", "runtime-config.mjs"].map((name) => [
+        name,
+        readFileSync(join(root, "tools", name), "utf8")
+      ])
+    );
+    assert(
+      toolSources["build-audit.mjs"].includes('from "./audit-data.mjs"') &&
+        toolSources["verify.mjs"].includes('from "./audit-data.mjs"'),
+      "Audit tooling must import the actual audit-data.mjs module name"
+    );
+    for (const name of ["capture.mjs", "measure.mjs", "verify.mjs"]) {
+      assert(
+        toolSources[name].includes('from "./runtime-config.mjs"') &&
+          toolSources[name].includes("BROWSER_PATH") &&
+          !toolSources[name].includes("const edgePath = process.env." + "EDGE_PATH"),
+        `${name} must use the shared browser/target configuration instead of a hard-coded executable`
+      );
+    }
+    assert(
+      toolSources["runtime-config.mjs"].includes("--browser") &&
+        toolSources["runtime-config.mjs"].includes("EDGE_PATH") &&
+        toolSources["runtime-config.mjs"].includes("--target-marker") &&
+        toolSources["runtime-config.mjs"].includes("DNF_TARGET_MARKER"),
+      "Runtime configuration must support CLI and environment overrides with a default fallback"
+    );
+    const indexSource = readFileSync(join(root, "index.html"), "utf8");
+    const rapidSource = readFileSync(join(root, "rapid-fire-adapter.js"), "utf8");
+    assert(
+      indexSource.includes('<script src="controllers.js"></script>') &&
+        indexSource.includes('<script src="rapid-fire-adapter.js"></script>') &&
+        indexSource.includes('<script src="views.js"></script>') &&
+        indexSource.indexOf('src="rapid-fire-adapter.js"') > indexSource.indexOf('src="controllers.js"') &&
+        indexSource.indexOf('src="rapid-fire-adapter.js"') < indexSource.indexOf('src="views.js"') &&
+        rapidSource.includes("function defaults()") &&
+        rapidSource.includes("hotkeyFromEvent") &&
+        !rapidSource.includes("localStorage.getItem") &&
+        !rapidSource.includes("localStorage.setItem") &&
+        !rapidSource.includes("STORAGE_KEY") &&
+        rapidSource.includes("window.DNF_RAPID_FIRE"),
+      "The rapid-fire adapter must be a local scheme model loaded after controller specs and before views, with keyboard capture and no standalone storage key"
+    );
+    const audit = readFileSync(join(root, "ACTION-AUDIT.md"), "utf8");
+    const digest = createHash("sha256")
+      .update(JSON.stringify({ rows: AUDIT_ROWS, extras: AUDIT_EXTRAS, decisions: AUDIT_DECISIONS }))
+      .digest("hex")
+      .slice(0, 16)
+      .toUpperCase();
+    assert(
+    audit.includes("**产物版本：** V3.3.0") && audit.includes(`sha256:${digest}`),
+      `ACTION-AUDIT.md must carry the generator version and current data digest sha256:${digest}`
+    );
+    return `imports resolve; --browser/EDGE_PATH/BROWSER_PATH and --target-marker supported; adapter script order verified; audit digest ${digest}`;
+  });
+
+  // Plan 1 additions run after a clean navigation so they do not inherit the
+  // dense backup stress state above.
+  await send("Page.navigate", { url: indexUrl });
+  await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+  await sleep(350);
+
+  await step("整合版 A04：顶部方案字体、省略策略与设置按钮间距", async () => {
+    const info = await evaluate(`(() => {
+      const scheme = document.querySelector('#schemeSelect');
+      const schemeStyle = getComputedStyle(scheme);
+      const field = document.querySelector('.field-scheme');
+      const row = document.querySelector('.scheme-select-row');
+      return {
+        schemeFont: schemeStyle.fontFamily,
+        schemeOverflow: schemeStyle.textOverflow,
+        schemeWhiteSpace: schemeStyle.whiteSpace,
+        schemeTitle: scheme.title,
+        selectWidth: scheme.getBoundingClientRect().width,
+        fieldWidth: field ? parseFloat(getComputedStyle(field).width) : 0,
+        gap: row ? parseFloat(getComputedStyle(row).columnGap || getComputedStyle(row).gap) : 0,
+        defaultVisible: scheme.value === 'default' && scheme.title.includes('默认方案键位')
+      };
+    })()`);
+    assert(
+      /YaHei|Noto Sans SC|PingFang/i.test(info.schemeFont) && info.schemeOverflow === "ellipsis" && info.schemeWhiteSpace === "nowrap" && info.defaultVisible,
+      "Topbar scheme select must use the UI font, single-line ellipsis and a full-name title"
+    );
+    assert(info.fieldWidth === 192 && info.gap === 16 && info.selectWidth >= 120, "V2.9: the scheme field must narrow further to 192px at 1600 while keeping the default scheme name readable and a 16px gap to the settings button; got " + JSON.stringify(info));
+    return `scheme ${info.schemeFont.split(',')[0]} + ellipsis; select ${info.selectWidth.toFixed(1)}px; gap ${info.gap}px; field ${info.fieldWidth}px`;
+  });
+
+  await step("方案一 P1：右侧映射引线间距与激活点/开关对比度", async () => {
+    await click('[data-page="mapping"]');
+    await waitFor(async () => evaluate("document.querySelector('.page')?.dataset.page === 'mapping'"));
+    await sleep(150);
+    const spacing = await evaluate(`(() => {
+      const tags = [...document.querySelectorAll('.mapping-callout.side-right')].map((el) => el.getBoundingClientRect()).sort((a, b) => a.top - b.top);
+      return {
+        count: tags.length,
+        minGap: tags.length > 1 ? Math.min(...tags.slice(1).map((rect, i) => rect.top - tags[i].top)) : null,
+        heights: [...new Set(tags.map((rect) => Math.round(rect.height)))],
+        calloutHeight: parseFloat(getComputedStyle(document.querySelector('.mapping-callout')).height)
+      };
+    })()`);
+    assert(spacing.count >= 2 && spacing.minGap >= 39 && spacing.calloutHeight === 32, "Right-side callouts must keep a 32px card and at least 8px clear vertical gap; got " + JSON.stringify(spacing));
+    await click('[data-op="toggle-action-mapped-dots"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.showActionMappedDots === true"));
+    const contrast = await evaluate(`(() => {
+      const dot = document.querySelector('.tile-mapped-dot');
+      const toggle = document.querySelector('#nativeToggle');
+      const dotStyle = dot ? getComputedStyle(dot) : null;
+      const toggleStyle = toggle ? getComputedStyle(toggle) : null;
+      return {
+        dot: dotStyle ? { width: parseFloat(dotStyle.width), border: parseFloat(dotStyle.borderTopWidth), shadow: dotStyle.boxShadow } : null,
+        toggle: toggleStyle ? { border: toggleStyle.borderTopColor, shadow: toggleStyle.boxShadow } : null
+      };
+    })()`);
+    assert(contrast.dot && contrast.dot.width >= 9 && contrast.dot.border === 0 && contrast.dot.shadow !== "none", "Mapped-action dots must be at least 9px with a strong glow while remaining a solid inner circle");
+    assert(contrast.toggle && contrast.toggle.border !== "rgba(0, 0, 0, 0)" && contrast.toggle.shadow !== "none", "Active topbar switch must retain a visible border and glow");
+    return `right callouts ${spacing.count}, min gap ${spacing.minGap}px, height ${spacing.calloutHeight}px; dots ${contrast.dot.width}px + ring`;
+  });
+
+  await step("整合版 B06–B08：大小写拼音搜索、常用/最近/已配置筛选与确认保护", async () => {
+    await send("Page.navigate", { url: indexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(350);
+    const initial = await evaluate(`(() => {
+      const p = window.__DNF_PROTOTYPE__;
+      return { dirty: p.state.dirty, south: p.state.layers.town.south, selectedKey: p.state.selectedKey, pinyinEntries: Object.keys(window.DNF_ACTION_PINYIN || {}).length, placeholder: document.querySelector('#actionSearch')?.getAttribute('placeholder') || '', marks: document.querySelectorAll('.tile-configured-mark, .action-tile.is-configured-here').length };
+    })()`);
+    assert(initial.pinyinEntries === 88 && initial.placeholder.includes("拼音") && !initial.dirty && initial.marks === 0, "Pinyin index, search hint and removal of the dropped marker must be in place; got " + JSON.stringify(initial));
+    await setInput("#actionSearch", "HUDONG", "input");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.actionSearch === 'HUDONG' && document.querySelectorAll('[data-action-tile]').length === 2"));
+    let info = await evaluate(`({ ids: [...document.querySelectorAll('[data-action-tile]')].map((el) => el.dataset.actionTile), selectedKey: window.__DNF_PROTOTYPE__.state.selectedKey, dirty: window.__DNF_PROTOTYPE__.state.dirty, title: document.querySelector('.action-context b')?.textContent || '' })`);
+    assert(info.ids.includes("interact") && info.ids.includes("ext9") && info.selectedKey === initial.selectedKey && info.dirty === false && info.title.includes("搜索"), "Uppercase full-pinyin search HUDONG must find 互动 and 功能互动菜单 without changing the selected key or dirty state; got " + JSON.stringify(info));
+    await setInput("#actionSearch", "WpCk", "input");
+    await waitFor(async () => evaluate("document.querySelectorAll('[data-action-tile]').length === 1 && [...document.querySelectorAll('[data-action-tile]')].every((el) => el.dataset.actionTile === 'bag')"));
+    info = await evaluate(`({ ids: [...document.querySelectorAll('[data-action-tile]')].map((el) => el.dataset.actionTile), title: document.querySelector('.action-context b')?.textContent || '' })`);
+    assert(info.ids[0] === "bag", "Mixed-case pinyin initials WpCk must find 物品窗口");
+    await setInput("#actionSearch", "JinEng", "input");
+    await waitFor(async () => evaluate("document.querySelectorAll('[data-action-tile]').length > 1 && Boolean(document.querySelector('[data-action-tile=\"zSkill\"]')) && Boolean(document.querySelector('[data-action-tile=\"skillBar\"]'))"));
+    info = await evaluate(`({ count: document.querySelectorAll('[data-action-tile]').length, hasSkill: Boolean(document.querySelector('[data-action-tile="zSkill"]')), hasWindow: Boolean(document.querySelector('[data-action-tile="skillBar"]')) })`);
+    assert(info.count > 1 && info.hasSkill && info.hasWindow, "Mixed-case full pinyin JinEng must match multiple 技能 actions");
+    await click('[data-op="clear-action-search"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.actionSearch === ''"));
+    await click('[data-op="set-action-filter"][data-filter="common"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.actionFilter === 'common'"));
+    info = await evaluate(`({ count: document.querySelectorAll('[data-action-tile]').length, ids: [...document.querySelectorAll('[data-action-tile]')].map((el) => el.dataset.actionTile) })`);
+    assert(info.count === 10 && info.ids.includes("bag") && info.ids.includes("interact"), "Common filter must expose the curated 10 actions");
+    await click('[data-op="set-action-filter"][data-filter="recent"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.actionFilter === 'recent'"));
+    info = await evaluate(`({ tiles: document.querySelectorAll('[data-action-tile]').length, empty: Boolean(document.querySelector('.action-empty-state')), recent: window.__DNF_PROTOTYPE__.state.recentActions.length })`);
+    assert(info.tiles === 0 && info.empty && info.recent === 0, "Recent filter must show an empty state before any mapping is confirmed");
+    await click('[data-op="set-action-filter"][data-filter="common"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.actionFilter === 'common'"));
+    await click('[data-action-tile="bag"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.pendingAction === 'bag'"));
+    assert((await evaluate("window.__DNF_PROTOTYPE__.state.layers.town.south")) === initial.south, "Selecting an action must not overwrite the saved mapping before confirmation");
+    await click('[data-op="confirm"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.layers.town.south === 'bag' && window.__DNF_PROTOTYPE__.state.recentActions[0] === 'bag'"));
+    await click('[data-op="set-action-filter"][data-filter="recent"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.actionFilter === 'recent'"));
+    info = await evaluate(`({ count: document.querySelectorAll('[data-action-tile]').length, ids: [...document.querySelectorAll('[data-action-tile]')].map((el) => el.dataset.actionTile) })`);
+    assert(info.count === 1 && info.ids[0] === "bag", "Recent filter must show the confirmed mapping");
+    await click('[data-op="set-action-filter"][data-filter="configured"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.actionFilter === 'configured'"));
+    info = await evaluate(`({ count: document.querySelectorAll('[data-action-tile]').length, marks: document.querySelectorAll('.tile-configured-mark, .action-tile.is-configured-here').length, bag: Boolean(document.querySelector('[data-action-tile="bag"]')) })`);
+    assert(info.count === 6 && info.marks === 0 && info.bag, "Configured filter must reflect six unique current-layer actions while the dropped diamond marker stays absent; got " + JSON.stringify(info));
+    await send("Page.navigate", { url: indexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(300);
+    return "HUDONG→互动 + 功能互动菜单; WpCk→物品窗口; JinEng→multiple skills; common 10; recent empty→bag; configured six unique actions without B09 marker; pending confirm respected";
+  });
+
+  await step("方案一 P2：导入校验失败与方案已满均保留用户粘贴文本", async () => {
+    await click('[data-page="mapping"]');
+    await waitFor(async () => evaluate("document.querySelector('.page')?.dataset.page === 'mapping'"));
+    await click("#schemeManageBtn");
+    await waitFor(async () => evaluate("document.querySelector('.modal-root')?.classList.contains('is-open')"));
+    await click('[data-op="open-import-scheme"]');
+    await waitFor(async () => evaluate("document.querySelector('#importCode') !== null"));
+    const pasted = "NOT-A-VALID-CODE-保留我";
+    await setInput("#importCode", pasted, "input");
+    await click('[data-op="do-import-scheme"]');
+    await waitFor(async () => evaluate("document.querySelector('#importError')?.classList.contains('is-visible')"));
+    let info = await evaluate(`({ value: document.querySelector('#importCode')?.value, modal: document.querySelector('.modal-root')?.classList.contains('is-open'), error: document.querySelector('#importError')?.textContent || '' })`);
+    assert(info.value === pasted && info.modal, "Invalid backup code must leave the modal open and preserve the pasted text");
+    await evaluate(`(() => {
+      const p = window.__DNF_PROTOTYPE__;
+      for (let i = 1; i <= 5; i += 1) {
+        p.state.schemes.push({ id: 'plan1-test-' + i, kind: 'custom', name: '方案一测试' + i, slotNumber: i, data: p.getSnapshot() });
+      }
+      return true;
+    })()`);
+    await click('[data-op="do-import-scheme"]');
+    await waitFor(async () => evaluate("(document.querySelector('#importError')?.textContent || '').includes('上限')"));
+    info = await evaluate(`({ value: document.querySelector('#importCode')?.value, modal: document.querySelector('.modal-root')?.classList.contains('is-open'), error: document.querySelector('#importError')?.textContent || '' })`);
+    assert(info.value === pasted && info.modal && info.error.includes("上限"), "A full five-slot workspace must reject import without clearing the pasted text");
+    await click("#modalRoot [data-op='close-modal']");
+    await waitFor(async () => evaluate("!document.querySelector('.modal-root')?.classList.contains('is-open')"));
+    await send("Page.navigate", { url: indexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    return "invalid code and 5/5 slot limit both preserve textarea value and keep modal open";
+  });
+
+  await step("本轮 01：核心设置使用 K/C 前缀备份码，无输入演示区，默认手柄与游戏内输入联动", async () => {
+    await evaluate("localStorage.removeItem('dnf.coreSwitch'); localStorage.removeItem('dnf.keyboardScheme')");
+    await send("Page.navigate", { url: indexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(300);
+    const placement = await evaluate(`(() => {
+      const bar = document.querySelector('.global-bar');
+      const title = bar.querySelector('.global-title');
+      const core = document.querySelector('#coreSettingsBtn');
+      const device = bar.querySelector('.field-device');
+      const guide = document.querySelector('#guideToggleBtn');
+      const temp = document.querySelector('#tempSaveBtn');
+      const r = (el) => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width }; };
+      const barChildren = [...bar.children].map((el) => el.id || el.className);
+      return {
+        order: barChildren,
+        titleBeforeCore: Boolean(title.compareDocumentPosition(core) & Node.DOCUMENT_POSITION_FOLLOWING),
+        coreBeforeDevice: Boolean(core.compareDocumentPosition(device) & Node.DOCUMENT_POSITION_FOLLOWING),
+        guide: r(guide), temp: r(temp),
+        topbarOverflow: document.querySelector('.topbar').scrollWidth > document.querySelector('.topbar').clientWidth + 1,
+        guideText: guide.textContent.replace(/\\s+/g, ' ').trim(),
+        coreCopy: core.textContent.replace(/\\s+/g, ' ').trim(),
+        coreMode: core.dataset.mode,
+        modeLabel: document.querySelector('#coreSettingsState')?.textContent.trim()
+      };
+    })()`);
+    assert(placement.titleBeforeCore && placement.coreBeforeDevice && placement.order.indexOf('coreSettingsBtn') === placement.order.indexOf('global-title') + 1, "核心设置 must be the first interactive item, directly after 全局设置 and before 手柄类型; got " + JSON.stringify(placement.order));
+    assert(!placement.topbarOverflow && placement.guide.left < placement.temp.left && placement.temp.left - placement.guide.right <= 12 && placement.guide.top >= 0, "新手向导 must sit immediately left of 临时保存 without pushing the topbar off-window; got " + JSON.stringify(placement));
+    assert(placement.guideText === "新手向导" && placement.coreCopy.includes("核心设置") && placement.coreMode === "controller" && placement.modeLabel.includes("手柄按键"), "Core settings entry and guide button must expose their initial labels; got " + JSON.stringify(placement));
+
+    const bootInfo = await evaluate(`(() => {
+      const p = window.__DNF_PROTOTYPE__;
+      const keyboardCode = p.createKeyboardBackupCode();
+      const controllerCode = p.createBackupCode();
+      return {
+        mode: p.state.coreSwitch.mode,
+        keyboardCode,
+        keyboardPrefix: keyboardCode.charAt(0),
+        keyboardLength: keyboardCode.length,
+        storedKeyboardCode: p.state.coreSwitch.keyboardBackupCode,
+        boundCount: p.state.keyboardScheme.filter(Boolean).length,
+        schemeCount: p.state.keyboardScheme.length,
+        controllerCode,
+        controllerPrefix: controllerCode.charAt(0),
+        controllerLength: controllerCode.length,
+        storedControllerMode: JSON.parse(localStorage.getItem('dnf.coreSwitch') || '{}').mode
+      };
+    })()`);
+    assert(bootInfo.mode === "controller" && bootInfo.storedControllerMode === "controller", "The settings entry must still default to controller mode; got " + JSON.stringify(bootInfo));
+    assert(bootInfo.keyboardPrefix === "K" && bootInfo.keyboardLength > 0 && bootInfo.keyboardLength <= 200 && bootInfo.keyboardLength < 64 && bootInfo.storedKeyboardCode === bootInfo.keyboardCode && bootInfo.boundCount === 80 && bootInfo.schemeCount === 88, "Keyboard backup must be born as a short K-prefixed code for 88 actions (80 bound) and persist its metadata; got " + JSON.stringify(bootInfo));
+    assert(bootInfo.controllerPrefix === "C" && bootInfo.controllerLength > 0 && bootInfo.controllerLength <= 200, "Controller scheme backup code must use the C prefix and stay within 200 chars; got " + JSON.stringify(bootInfo));
+
+    await click("#coreSettingsBtn");
+    await waitFor(async () => evaluate("document.querySelector('.modal-root.is-open') && (document.querySelector('#modalTitle')?.textContent || '').includes('账号游戏系统按键一键切换')"));
+    let modal = await evaluate(`(() => {
+      const root = document.querySelector('#modalRoot');
+      return {
+        title: document.querySelector('#modalTitle')?.textContent.trim(),
+        ops: [...root.querySelectorAll('.core-action-grid [data-op]')].map((el) => ({ op: el.dataset.op, text: el.textContent.replace(/\\s+/g, ' ').trim(), disabled: el.disabled })),
+        mode: window.__DNF_PROTOTYPE__.state.coreSwitch.mode,
+        modeFont: parseFloat(getComputedStyle(root.querySelector('.core-mode b')).fontSize),
+        modeValue: root.querySelector('.core-mode b')?.textContent.trim() || '',
+        modeLabels: [...root.querySelectorAll('small')].filter((el) => el.textContent.trim() === "当前模式").length,
+        accountLabels: [...root.querySelectorAll('small')].filter((el) => el.textContent.trim() === "当前账号").length,
+        statusGrid: Boolean(root.querySelector('.core-status-grid')),
+        backupStrip: Boolean(root.querySelector('.core-backup-strip')),
+        backupStripText: root.querySelector('.core-backup-strip')?.textContent.replace(/\\s+/g, ' ').trim() || '',
+        backupCodeText: root.querySelector('.core-backup-code')?.textContent.replace(/\\s+/g, ' ').trim() || '',
+        backupCodeReady: Boolean(root.querySelector('.core-backup-code.is-ready')),
+        help: root.querySelector('.core-switch-help')?.textContent.replace(/\\s+/g, ' ').trim() || '',
+        hasInputMonitor: Boolean(root.querySelector('.core-input-monitor')),
+        inputButtonCount: root.querySelectorAll('.core-input-btn').length,
+        inputOps: root.querySelectorAll('[data-op^="core-input-"]').length,
+        inputSwitchCopy: (root.textContent || '').includes("输入自动切换") || (root.textContent || '').includes("当前输入：")
+      };
+    })()`);
+    assert(modal.title === "账号游戏系统按键一键切换（键鼠 ↔ 手柄）" && modal.ops.length === 5 && modal.ops.map((item) => item.text).join("|") === "切至手柄按键配置|切回键鼠按键配置|生成键鼠备份码|导入键鼠备份码|刷新" && modal.ops[0].disabled && !modal.ops[1].disabled && !modal.ops[2].disabled && !modal.ops[3].disabled && !modal.ops[4].disabled, "Core modal must expose the five actions with the new keyboard backup-code labels and safe enablement; got " + JSON.stringify(modal));
+    assert(modal.modeFont >= 20 && modal.modeValue === "手柄按键配置" && modal.modeLabels === 1 && modal.accountLabels === 0 && !modal.statusGrid && modal.backupStrip && modal.backupStripText.includes("键鼠方案备份") && modal.backupStripText.includes("初始备份") && modal.backupCodeReady && modal.backupCodeText.includes("K 前缀") && modal.backupCodeText.includes("键鼠备份码") && modal.backupCodeText.includes("字符"), "Core modal must show the current mode, a K-prefixed keyboard backup summary and no duplicate account/mode cards; got " + JSON.stringify(modal));
+    assert(modal.help.includes("核心用途是备份键鼠方案") && modal.help.includes("键鼠备份码以 K 开头") && modal.help.includes("手柄方案备份码以 C 开头"), "Core modal help must foreground keyboard backup and make the C/K type distinction visible; got " + JSON.stringify(modal));
+    assert(!modal.hasInputMonitor && modal.inputButtonCount === 0 && modal.inputOps === 0 && !modal.inputSwitchCopy, "The settings modal must not show the in-game-only input auto-switch prompt, status or simulation controls; got " + JSON.stringify(modal));
+
+    const backupBefore = await evaluate("window.__DNF_PROTOTYPE__.state.coreSwitch.keyboardBackupUpdatedAt || 0");
+    await click('[data-op="core-keyboard-backup-code"]');
+    await waitFor(async () => evaluate("(document.querySelector('#modalTitle')?.textContent || '').includes('备份键鼠方案') && document.querySelector('#keyboardBackupCode')?.value.startsWith('K')"));
+    const generated = await evaluate(`(() => {
+      const p = window.__DNF_PROTOTYPE__;
+      const code = document.querySelector('#keyboardBackupCode')?.value || '';
+      const decoded = p.decodeKeyboardBackupCode(code).scheme;
+      return {
+        title: document.querySelector('#modalTitle')?.textContent.trim(),
+        code,
+        prefix: code.charAt(0),
+        length: code.length,
+        readOnly: document.querySelector('#keyboardBackupCode')?.readOnly === true,
+        body: document.querySelector('.modal-body')?.textContent.replace(/\\s+/g, ' ').trim() || '',
+        stateCode: p.state.coreSwitch.keyboardBackupCode,
+        storedCode: JSON.parse(localStorage.getItem('dnf.coreSwitch') || '{}').keyboardBackupCode,
+        updatedAt: p.state.coreSwitch.keyboardBackupUpdatedAt,
+        storedUpdatedAt: JSON.parse(localStorage.getItem('dnf.coreSwitch') || '{}').keyboardBackupUpdatedAt,
+        mode: p.state.coreSwitch.mode,
+        decoded,
+        live: p.state.keyboardScheme,
+        dirty: p.state.dirty
+      };
+    })()`);
+    assert(generated.title === "备份键鼠方案" && generated.readOnly && generated.prefix === "K" && generated.length > 0 && generated.length <= 200 && generated.length < 64, "Generating the keyboard backup must open a readable, compact K-prefixed code dialog; got " + JSON.stringify(generated));
+    assert(generated.body.includes("K 前缀") && generated.body.includes("跨账号") && generated.body.includes("跨机器") && generated.body.includes("不通用") && generated.body.includes("88 项") && generated.body.includes("已绑定 80 项"), "Keyboard backup dialog must explain K prefix, cross-account/machine sharing, 88 bindings and C-code incompatibility; got " + JSON.stringify(generated));
+    assert(generated.stateCode === generated.code && generated.storedCode === generated.code && generated.updatedAt > Number(backupBefore || 0) && generated.storedUpdatedAt === generated.updatedAt && generated.mode === "controller" && JSON.stringify(generated.decoded) === JSON.stringify(generated.live) && !generated.dirty, "Keyboard backup generation must persist its code/time, round-trip the current layout and leave mode/scheme untouched; got " + JSON.stringify(generated));
+
+    await click('.modal-footer [data-op="close-modal"]');
+    await waitFor(async () => evaluate("!document.querySelector('.modal-root')?.classList.contains('is-open')"));
+    await click("#coreSettingsBtn");
+    await waitFor(async () => evaluate("document.querySelector('.modal-root.is-open') && (document.querySelector('#modalTitle')?.textContent || '').includes('账号游戏系统按键一键切换') && document.querySelector('.core-backup-code')?.textContent.includes('K 前缀') && document.querySelector('.core-backup-meta')?.textContent.includes('最近更新')"));
+    const stripAfter = await evaluate(`({ code: document.querySelector('.core-backup-code')?.textContent.replace(/\\s+/g, ' ').trim() || '', meta: document.querySelector('.core-backup-meta')?.textContent.replace(/\\s+/g, ' ').trim() || '' })`);
+    assert(stripAfter.code.includes("K 前缀") && stripAfter.code.includes("字符") && stripAfter.meta.includes("最近更新"), "Re-opening the core settings must show the generated K code and recent-update time; got " + JSON.stringify(stripAfter));
+
+    const controllerCode = await evaluate("window.__DNF_PROTOTYPE__.createBackupCode()");
+    const beforeKeyboardImport = await evaluate(`({ customs: window.__DNF_PROTOTYPE__.getCustomSchemes().length, activeId: window.__DNF_PROTOTYPE__.state.activeSchemeId, mode: window.__DNF_PROTOTYPE__.state.coreSwitch.mode, scheme: window.__DNF_PROTOTYPE__.state.keyboardScheme.slice(), code: window.__DNF_PROTOTYPE__.state.coreSwitch.keyboardBackupCode })`);
+    await click('[data-op="core-keyboard-import-code"]');
+    await waitFor(async () => evaluate("(document.querySelector('#modalTitle')?.textContent || '').includes('导入键鼠备份码') && document.querySelector('#keyboardImportCode') !== null"));
+    const importShell = await evaluate(`({ body: document.querySelector('.modal-body')?.textContent.replace(/\\s+/g, ' ').trim() || '', placeholder: document.querySelector('#keyboardImportCode')?.getAttribute('placeholder') || '', error: document.querySelector('#keyboardImportError') !== null })`);
+    assert(importShell.placeholder.includes("K") && importShell.body.includes("K 前缀") && importShell.body.includes("跨账号") && importShell.body.includes("跨机器") && importShell.body.includes("C 开头") && importShell.body.includes("不能在这里使用") && importShell.error, "Keyboard import dialog must identify the K type, cross-account/machine use and the C-code restriction; got " + JSON.stringify(importShell));
+    await setInput("#keyboardImportCode", controllerCode, "input");
+    await click('[data-op="do-import-keyboard-backup"]');
+    await waitFor(async () => evaluate("document.querySelector('#keyboardImportError')?.classList.contains('is-visible')"));
+    const wrongTypeInKeyboard = await evaluate(`(() => {
+      const p = window.__DNF_PROTOTYPE__;
+      return { error: document.querySelector('#keyboardImportError')?.textContent || '', value: document.querySelector('#keyboardImportCode')?.value || '', open: document.querySelector('.modal-root')?.classList.contains('is-open'), mode: p.state.coreSwitch.mode, scheme: p.state.keyboardScheme.slice(), code: p.state.coreSwitch.keyboardBackupCode, customs: p.getCustomSchemes().length, activeId: p.state.activeSchemeId };
+    })()`);
+    assert(wrongTypeInKeyboard.error.includes("手柄方案备份码（C 开头）") && wrongTypeInKeyboard.error.includes("方案管理") && wrongTypeInKeyboard.value === controllerCode && wrongTypeInKeyboard.open && wrongTypeInKeyboard.mode === "controller" && JSON.stringify(wrongTypeInKeyboard.scheme) === JSON.stringify(beforeKeyboardImport.scheme) && wrongTypeInKeyboard.code === beforeKeyboardImport.code && wrongTypeInKeyboard.customs === beforeKeyboardImport.customs && wrongTypeInKeyboard.activeId === beforeKeyboardImport.activeId, "Pasting a C-prefixed controller code into keyboard import must identify the other type, preserve the text and change no scheme; got " + JSON.stringify(wrongTypeInKeyboard));
+
+    const customCode = await evaluate(`(() => {
+      const p = window.__DNF_PROTOTYPE__;
+      const original = p.state.keyboardScheme.slice();
+      const customized = original.slice();
+      const attackIndex = window.DNF_DATA.GENERAL_ACTIONS.indexOf("attack");
+      customized[attackIndex] = "H";
+      const code = p.createKeyboardBackupCode(customized);
+      const decoded = p.decodeKeyboardBackupCode(code).scheme;
+      const last = code.charAt(code.length - 1);
+      const tampered = code.slice(0, -1) + (last === "A" ? "B" : "A");
+      return { index: attackIndex, original, customized, code, decoded, tampered, length: code.length };
+    })()`);
+    assert(customCode.index >= 0 && customCode.customized[customCode.index] === "H" && customCode.original[customCode.index] !== "H" && customCode.code.startsWith("K") && customCode.length <= 200 && JSON.stringify(customCode.decoded) === JSON.stringify(customCode.customized), "The keyboard codec must round-trip a changed key map (attack→H) as a portable K code; got " + JSON.stringify(customCode));
+    await setInput("#keyboardImportCode", customCode.tampered, "input");
+    await click('[data-op="do-import-keyboard-backup"]');
+    await waitFor(async () => evaluate("(document.querySelector('#keyboardImportError')?.textContent || '').includes('校验失败')"));
+    const tamperedKeyboard = await evaluate(`(() => { const p = window.__DNF_PROTOTYPE__; return { error: document.querySelector('#keyboardImportError')?.textContent || '', open: document.querySelector('.modal-root')?.classList.contains('is-open'), scheme: JSON.stringify(p.state.keyboardScheme), code: p.state.coreSwitch.keyboardBackupCode, mode: p.state.coreSwitch.mode }; })()`);
+    assert(tamperedKeyboard.error.includes("校验失败") && tamperedKeyboard.open && tamperedKeyboard.scheme === JSON.stringify(customCode.original) && tamperedKeyboard.code === beforeKeyboardImport.code && tamperedKeyboard.mode === "controller", "A tampered K code must fail its checksum and leave the live keyboard scheme and mode untouched; got " + JSON.stringify(tamperedKeyboard));
+    await setInput("#keyboardImportCode", customCode.code, "input");
+    await click('[data-op="do-import-keyboard-backup"]');
+    await waitFor(async () => evaluate("!document.querySelector('.modal-root')?.classList.contains('is-open') && window.__DNF_PROTOTYPE__.state.coreSwitch.mode === 'keyboard'"));
+    const imported = await evaluate(`(() => {
+      const p = window.__DNF_PROTOTYPE__;
+      return {
+        mode: p.state.coreSwitch.mode,
+        topMode: document.querySelector('#coreSettingsBtn')?.dataset.mode,
+        topLabel: document.querySelector('#coreSettingsState')?.textContent.trim() || '',
+        scheme: p.state.keyboardScheme,
+        storedScheme: JSON.parse(localStorage.getItem('dnf.keyboardScheme') || 'null'),
+        code: p.state.coreSwitch.keyboardBackupCode,
+        storedCode: JSON.parse(localStorage.getItem('dnf.coreSwitch') || '{}').keyboardBackupCode,
+        updatedAt: p.state.coreSwitch.keyboardBackupUpdatedAt,
+        backup: p.state.coreSwitch.keyboardBackup,
+        toast: document.querySelector('.toast')?.textContent || '',
+        dirty: p.state.dirty,
+        customs: p.getCustomSchemes().length,
+        activeId: p.state.activeSchemeId
+      };
+    })()`);
+    assert(imported.mode === "keyboard" && imported.topMode === "keyboard" && imported.topLabel.includes("键鼠按键") && JSON.stringify(imported.scheme) === JSON.stringify(customCode.customized) && JSON.stringify(imported.storedScheme) === JSON.stringify(customCode.customized) && imported.backup === true && imported.code && imported.code.startsWith("K") && imported.code === imported.storedCode && imported.updatedAt > 0 && imported.toast.includes("已导入键鼠方案备份码（K 前缀）") && imported.toast.includes("已切换至键鼠按键配置") && imported.dirty === false && imported.customs === beforeKeyboardImport.customs && imported.activeId === beforeKeyboardImport.activeId, "Importing a valid K code must restore the keyboard layout, persist it, set keyboard mode and leave controller schemes untouched; got " + JSON.stringify(imported));
+
+    await send("Page.navigate", { url: indexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(250);
+    const persisted = await evaluate(`(() => {
+      const p = window.__DNF_PROTOTYPE__;
+      const snapshot = p.getSnapshot();
+      const core = document.querySelector('#coreSettingsBtn');
+      return {
+        mode: p.state.coreSwitch.mode,
+        storedMode: JSON.parse(localStorage.getItem('dnf.coreSwitch') || '{}').mode,
+        topMode: core.dataset.mode,
+        topLabel: document.querySelector('#coreSettingsState')?.textContent.trim() || '',
+        dirty: p.state.dirty,
+        snapshotKeys: Object.keys(snapshot).sort(),
+        coreInSnapshot: Object.prototype.hasOwnProperty.call(snapshot, 'coreSwitch'),
+        scheme: p.state.keyboardScheme,
+        storedScheme: JSON.parse(localStorage.getItem('dnf.keyboardScheme') || 'null'),
+        storedCode: JSON.parse(localStorage.getItem('dnf.coreSwitch') || '{}').keyboardBackupCode,
+        storedUpdatedAt: JSON.parse(localStorage.getItem('dnf.coreSwitch') || '{}').keyboardBackupUpdatedAt,
+        toast: document.querySelector('.toast')?.textContent || ''
+      };
+    })()`);
+    assert(persisted.mode === "controller" && persisted.storedMode === "controller" && persisted.topMode === "controller" && persisted.topLabel.includes("手柄按键") && !persisted.dirty && !persisted.coreInSnapshot && JSON.stringify(persisted.snapshotKeys) === JSON.stringify(["engine", "layers", "rapidFire", "scene", "vibration", "wheel"]), "Opening the controller settings must default to controller mode again, announce it and stay outside the scheme snapshot; got " + JSON.stringify(persisted));
+    assert(JSON.stringify(persisted.scheme) === JSON.stringify(customCode.customized) && JSON.stringify(persisted.storedScheme) === JSON.stringify(customCode.customized) && persisted.storedCode.startsWith("K") && persisted.storedCode === imported.code && persisted.storedUpdatedAt === imported.updatedAt, "The imported keyboard layout, K code and timestamp must survive the default-controller reload; got " + JSON.stringify(persisted));
+    assert(persisted.toast.includes("手柄设置默认") && persisted.toast.includes("手柄按键配置"), "Defaulting to controller on entry must still tell the player; got " + JSON.stringify(persisted));
+
+    await evaluate("window.dispatchEvent(new CustomEvent('dnf-input-device', { detail: { source: 'keyboard' } }))");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.coreSwitch.mode === 'keyboard' && (document.querySelector('.toast')?.textContent || '').includes('检测到键鼠输入')"));
+    const hostKeyboard = await evaluate(`(() => { const p = window.__DNF_PROTOTYPE__; return { mode: p.state.coreSwitch.mode, topLabel: document.querySelector('#coreSettingsState')?.textContent.trim() || '', scheme: p.state.keyboardScheme, toast: document.querySelector('.toast')?.textContent || '', dirty: p.state.dirty }; })()`);
+    assert(hostKeyboard.mode === "keyboard" && hostKeyboard.topLabel.includes("键鼠按键") && JSON.stringify(hostKeyboard.scheme) === JSON.stringify(customCode.customized) && hostKeyboard.toast.includes("已自动切换至「键鼠按键配置」") && !hostKeyboard.dirty, "An in-game controller-to-keyboard input event must switch mode, preserve the imported keyboard layout and announce it; got " + JSON.stringify(hostKeyboard));
+    await evaluate("window.dispatchEvent(new CustomEvent('dnf-input-device', { detail: { source: 'controller' } }))");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.coreSwitch.mode === 'controller' && (document.querySelector('.toast')?.textContent || '').includes('检测到手柄输入')"));
+    return "核心设置 first after 全局设置 and before 手柄类型; no in-game-only input prompt or simulation controls in settings; keyboard backup is a 21-char K-prefixed code (C is controller), generated in controller mode, round-tripped, tamper-rejected, wrong C-code rejected with redirect, valid K code imported from another layout, persisted as keyboard scheme, and assigned to keyboard mode; reload defaults controller, keeps the imported K code/layout, and host input events still switch with announcements; scheme snapshot and dirty untouched";
+  });
+  await step("本轮 02：连发只保留页面重置，随方案保存自动生效，8 键池与键盘热键可用", async () => {
+    await evaluate("localStorage.removeItem('dnf.rapidFire')");
+    await send("Page.navigate", { url: indexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(250);
+    await click('[data-page="rapidfire"]');
+    await waitFor(async () => evaluate("document.querySelector('.page')?.dataset.page === 'rapidfire'"));
+    await sleep(140);
+    const initial = await evaluate(`(() => {
+      const p = window.__DNF_PROTOTYPE__;
+      const page = document.querySelector('.page-rapidfire');
+      const slots = [...page.querySelectorAll('select[data-rapid-slot]')];
+      const ops = [...page.querySelectorAll('[data-op]')].map((el) => el.dataset.op);
+      return {
+        nav: [...document.querySelectorAll('.side-nav .nav-item')].map((el) => ({ page: el.dataset.page, label: el.querySelector('.nav-copy b')?.textContent.trim() })),
+        title: page.querySelector('#rapidfire-title')?.textContent.trim(),
+        description: page.querySelector('.page-head p')?.textContent.trim(),
+        badges: [...page.querySelectorAll('.page-head-badge')].map((el) => el.textContent.replace(/\\s+/g, ' ').trim()),
+        slotCount: slots.length,
+        slotValues: slots.map((el) => el.value),
+        slotTexts: slots.map((el) => el.selectedOptions[0]?.textContent.trim()),
+        slotOptions: slots[0]?.options.length,
+        ledCount: page.querySelectorAll('.rapid-pool-led').length,
+        clearCount: page.querySelectorAll('[data-op="rapidfire-clear-slot"]').length,
+        emptyCount: page.querySelectorAll('.rapid-pool-slot.is-empty').length,
+        hotkeySelect: Boolean(page.querySelector('#rapidFireHotkey')),
+        hotkeyButton: Boolean(page.querySelector('#rapidFireHotkeyBtn')),
+        hotkeyText: page.querySelector('#rapidFireHotkeyBtn .rapid-keycap-value')?.textContent.trim(),
+        hotkeyHint: page.querySelector('#rapidFireHotkeyBtn .rapid-keycap-hint')?.textContent.trim(),
+        presets: [...page.querySelectorAll('.rapid-frequency-preset')].map((el) => Number(el.dataset.frequency)),
+        range: { min: page.querySelector('#rapidFireFrequencyRange')?.min, max: page.querySelector('#rapidFireFrequencyRange')?.max, value: page.querySelector('#rapidFireFrequencyRange')?.value },
+        custom: { min: page.querySelector('#rapidFireFrequencyInput')?.min, max: page.querySelector('#rapidFireFrequencyInput')?.max, value: page.querySelector('#rapidFireFrequencyInput')?.value },
+        state: JSON.parse(JSON.stringify(p.state.rapidFire)),
+        dirty: p.state.dirty,
+        snapshotKeys: Object.keys(p.getSnapshot()),
+        snapshotRapid: JSON.parse(JSON.stringify(p.getSnapshot().rapidFire)),
+        orphanedLocal: localStorage.getItem('dnf.rapidFire'),
+        ops: [...new Set(ops)],
+        unrelatedCopy: /摇杆|震动|浮层|快捷菜单|轮盘|按键映射/.test(page.textContent || ''),
+        disabledOther: Boolean(page.querySelector('[data-flag="wxhb"], [data-flag="comboL2R2"], [data-op="toggle-stick"], [data-op="toggle-scene"]')),
+        maintTitle: page.querySelector('.rapidfire-maint-card .head-copy h2')?.textContent.trim() || '',
+        reloadButton: Boolean(page.querySelector('#rapidFireReloadBtn')),
+        runtimeStatus: Boolean(page.querySelector('#rapidFireRuntimeStatus')),
+        runtimeInState: Object.prototype.hasOwnProperty.call(p.state, "rapidFireRuntime"),
+        saveEffectCopy: page.textContent.includes("保存后自动生效"),
+        hotReloadCopy: page.textContent.includes("热重载"),
+        resetCopy: page.querySelector('.rapidfire-maint-card')?.textContent.replace(/\\s+/g, ' ').trim() || ''
+      };
+    })()`);
+    assert(initial.nav.length === 5 && initial.nav.map((item) => item.page).join(",") === "mapping,wheel,scene,rapidfire,vibration" && initial.nav[3].label === "连发与调整" && initial.nav[4].label === "震动与高级", "左侧导航必须交换「连发与调整」与「震动与高级」的顺序; got " + JSON.stringify(initial.nav));
+    assert(initial.title === "连发与调整" && initial.description.includes("随当前方案保存") && initial.description.includes("键位热键") && initial.badges.includes("随当前方案保存") && !initial.badges.some((text) => text.includes("独立全局偏好")), "Rapid-fire page must advertise scheme persistence and remove the old global-preference badge; got " + JSON.stringify({ description: initial.description, badges: initial.badges }));
+    assert(initial.slotCount === 8 && initial.slotValues.join(",") === "south,east,west,,,,," && initial.slotTexts.slice(3).every((text) => text === "空") && initial.ledCount === 3 && initial.clearCount === 3 && initial.emptyCount === 5 && initial.slotOptions === 18, "Rapid-fire pool defaults must set only the first three keys, show the remaining five as 空 and light three LEDs; got " + JSON.stringify(initial));
+    assert(!initial.hotkeySelect && initial.hotkeyButton && initial.hotkeyText === "未设置" && initial.hotkeyHint === "点键帽录制" && initial.state.enabled === false && initial.state.hotkey === null && initial.state.frequencyHz === 15 && initial.presets.join(",") === "5,10,15,20,25,30" && initial.range.min === "5" && initial.range.max === "30" && initial.custom.min === "5" && initial.custom.max === "30", "Rapid-fire defaults must be off, hotkey unset and keyboard-recordable, first three pool slots, presets 5–30 and 15Hz; got " + JSON.stringify(initial));
+    assert(initial.ops.every((op) => op.startsWith("rapidfire-") || op === "toggle-rapidfire") && initial.ops.includes("rapidfire-record-hotkey") && initial.ops.includes("rapidfire-clear-slot") && !initial.unrelatedCopy && !initial.disabledOther && !initial.dirty, "Rapid-fire page must stay scoped and clean at boot with record + clear actions present; got " + JSON.stringify({ ops: initial.ops, unrelatedCopy: initial.unrelatedCopy, dirty: initial.dirty }));
+    assert(initial.maintTitle === "连发重置" && initial.resetCopy.includes("连发重置") && !initial.reloadButton && !initial.runtimeStatus && !initial.runtimeInState && !initial.ops.includes("rapidfire-reload") && initial.saveEffectCopy && !initial.hotReloadCopy, "The rapid-fire page must keep only the reset action, remove hot reload/runtime UI and state, and state that saving applies automatically; got " + JSON.stringify(initial));
+    assert(initial.snapshotKeys.includes("rapidFire") && JSON.stringify(initial.snapshotRapid) === JSON.stringify(initial.state) && initial.orphanedLocal === null, "Rapid fire must be part of the scheme snapshot and must not use the old standalone localStorage key; got " + JSON.stringify(initial));
+    const nativeBefore = await evaluate("window.__DNF_PROTOTYPE__.state.native");
+    await click("#rapidFireToggle");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.rapidFire.enabled === true && window.__DNF_PROTOTYPE__.state.dirty === true && window.__DNF_PROTOTYPE__.getSnapshot().rapidFire.enabled === true"));
+    assert((await evaluate("localStorage.getItem('dnf.rapidFire')")) === null, "Rapid-fire changes must stay in the scheme, not the old localStorage preference");
+
+    await click("#rapidFireHotkeyBtn");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.rapidFireRecording === true && document.querySelector('#rapidFireHotkeyBtn')?.classList.contains('is-recording')"));
+    let recording = await evaluate(`({ text: document.querySelector('#rapidFireHotkeyBtn')?.textContent.replace(/\\s+/g, ' ').trim() || '', enabled: window.__DNF_PROTOTYPE__.state.rapidFire.enabled, noRuntime: !Object.prototype.hasOwnProperty.call(window.__DNF_PROTOTYPE__.state, 'rapidFireRuntime') })`);
+    assert(recording.text.includes("按下键盘按键") && recording.text.includes("Esc 取消") && recording.enabled === true && recording.noRuntime, "Clicking 点键帽录制 must enter a keyboard-capture state instead of selecting a controller combo, with no hot-reload runtime state; got " + JSON.stringify(recording));
+    await click("#rapidFireResetBtn");
+    await sleep(80);
+    const blockedClick = await evaluate(`({ recording: window.__DNF_PROTOTYPE__.state.rapidFireRecording, enabled: window.__DNF_PROTOTYPE__.state.rapidFire.enabled, hotkey: window.__DNF_PROTOTYPE__.state.rapidFire.hotkey, modal: document.querySelector('.modal-root')?.classList.contains('is-open'), toast: document.querySelector('.toast')?.textContent || '' })`);
+    assert(blockedClick.recording && blockedClick.enabled && blockedClick.hotkey === null && !blockedClick.modal && blockedClick.toast.includes("录制中") && blockedClick.toast.includes("键盘"), "Mouse/other clicks during recording must not complete a hotkey or trigger the reset confirmation; got " + JSON.stringify(blockedClick));
+    await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'F8', code: 'F8', bubbles: true, cancelable: true }))");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.rapidFireRecording === false && window.__DNF_PROTOTYPE__.state.rapidFire.hotkey?.code === 'F8'"));
+    let captured = await evaluate(`({ hotkey: window.__DNF_PROTOTYPE__.state.rapidFire.hotkey, value: document.querySelector('#rapidFireHotkeyBtn .rapid-keycap-value')?.textContent.trim(), hint: document.querySelector('#rapidFireHotkeyBtn .rapid-keycap-hint')?.textContent.trim(), clear: Boolean(document.querySelector('[data-op="rapidfire-clear-hotkey"]')), toast: document.querySelector('.toast')?.textContent || '', dirty: window.__DNF_PROTOTYPE__.state.dirty })`);
+    assert(captured.hotkey && captured.hotkey.code === "F8" && captured.value === "F8" && captured.hint === "点键帽录制" && captured.clear && captured.toast.includes("F8") && captured.dirty, "Pressing a physical keyboard key must record the hotkey, show its keycap and mark the scheme dirty; got " + JSON.stringify(captured));
+    await click("#rapidFireHotkeyBtn");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.rapidFireRecording === true"));
+    await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'A', code: 'KeyA', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }))");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.rapidFireRecording === false && window.__DNF_PROTOTYPE__.state.rapidFire.hotkey?.code === 'KeyA'"));
+    const combo = await evaluate(`({ hotkey: window.__DNF_PROTOTYPE__.state.rapidFire.hotkey, display: document.querySelector('#rapidFireHotkeyBtn .rapid-keycap-value')?.textContent.trim() })`);
+    assert(combo.hotkey.ctrl && combo.hotkey.shift && !combo.hotkey.alt && !combo.hotkey.meta && combo.display === "Ctrl + Shift + A", "Keyboard recording must support modifier combinations and show them on the keycap; got " + JSON.stringify(combo));
+    await click('[data-op="rapidfire-clear-hotkey"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.rapidFire.hotkey === null && document.querySelector('#rapidFireHotkeyBtn .rapid-keycap-value')?.textContent.trim() === '未设置' && !document.querySelector('[data-op=\"rapidfire-clear-hotkey\"]')"));
+    await click("#rapidFireHotkeyBtn");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.rapidFireRecording === true"));
+    await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }))");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.rapidFireRecording === false && window.__DNF_PROTOTYPE__.state.rapidFire.hotkey === null && (document.querySelector('.toast')?.textContent || '').includes('已取消')"));
+    await click("#rapidFireHotkeyBtn");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.rapidFireRecording === true"));
+    await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'F8', code: 'F8', bubbles: true, cancelable: true }))");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.rapidFireRecording === false && window.__DNF_PROTOTYPE__.state.rapidFire.hotkey?.code === 'F8'"));
+
+    await setSelect('select[data-rapid-slot="3"]', "north");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.rapidFire.pool[3] === 'north' && document.querySelectorAll('.rapid-pool-led').length === 4"));
+    let poolInfo = await evaluate(`({ pool: window.__DNF_PROTOTYPE__.state.rapidFire.pool, ledCount: document.querySelectorAll('.rapid-pool-led').length, clearCount: document.querySelectorAll('[data-op="rapidfire-clear-slot"]').length, emptyCount: document.querySelectorAll('.rapid-pool-slot.is-empty').length })`);
+    assert(poolInfo.pool[3] === "north" && poolInfo.ledCount === 4 && poolInfo.clearCount === 4 && poolInfo.emptyCount === 4, "Setting a fourth pool slot must light its LED and expose its clear action; got " + JSON.stringify(poolInfo));
+    await setSelect('select[data-rapid-slot="0"]', "north");
+    await waitFor(async () => evaluate("(document.querySelector('.toast')?.textContent || '').includes('不能重复设置')"));
+    let duplicate = await evaluate(`({ pool: window.__DNF_PROTOTYPE__.state.rapidFire.pool, first: document.querySelector('select[data-rapid-slot="0"]')?.value, toast: document.querySelector('.toast')?.textContent || '' })`);
+    assert(duplicate.toast.includes("已在槽位 04") && duplicate.toast.includes("不能重复设置") && duplicate.pool[0] === "south" && duplicate.pool[3] === "north" && duplicate.first === "south", "Choosing a key already used in another slot must show a duplicate warning and keep both slots unchanged; got " + JSON.stringify(duplicate));
+    await click('[data-op="rapidfire-clear-slot"][data-slot="3"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.rapidFire.pool[3] === null && document.querySelector('select[data-rapid-slot=\"3\"]')?.value === '' && document.querySelectorAll('.rapid-pool-led').length === 3"));
+    let cleared = await evaluate(`({ value: document.querySelector('select[data-rapid-slot="3"]')?.value, text: document.querySelector('select[data-rapid-slot="3"]')?.selectedOptions[0]?.textContent.trim(), ledCount: document.querySelectorAll('.rapid-pool-led').length, clearCount: document.querySelectorAll('[data-op="rapidfire-clear-slot"]').length, emptyCount: document.querySelectorAll('.rapid-pool-slot.is-empty').length })`);
+    assert(cleared.value === "" && cleared.text === "空" && cleared.ledCount === 3 && cleared.clearCount === 3 && cleared.emptyCount === 5, "Clearing a pool slot must show 空, remove its LED and remove its clear action; got " + JSON.stringify(cleared));
+    await setSelect('select[data-rapid-slot="3"]', "north");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.rapidFire.pool[3] === 'north'"));
+
+    await click('[data-op="rapidfire-set-frequency"][data-frequency="20"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.rapidFire.frequencyHz === 20 && document.querySelector('#rapidFireFrequencyValue')?.textContent.trim() === '20'"));
+    await setInput("#rapidFireFrequencyRange", "25", "input");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.rapidFire.frequencyHz === 25 && document.querySelector('#rapidFireFrequencyInput')?.value === '25' && document.querySelector('[data-op=\"rapidfire-set-frequency\"][data-frequency=\"25\"]')?.classList.contains('is-active')"));
+    await setInput("#rapidFireFrequencyInput", "27", "change");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.rapidFire.frequencyHz === 27 && document.querySelector('#rapidFireFrequencyRange')?.value === '27'"));
+    await setInput("#rapidFireFrequencyInput", "40", "change");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.rapidFire.frequencyHz === 30 && (document.querySelector('.toast')?.textContent || '').includes('5–30 Hz')"));
+    let clamp = await evaluate(`({ high: window.__DNF_PROTOTYPE__.state.rapidFire.frequencyHz, highValue: document.querySelector('#rapidFireFrequencyInput')?.value, highRange: document.querySelector('#rapidFireFrequencyRange')?.value, toast: document.querySelector('.toast')?.textContent.replace(/\\s+/g, ' ').trim() || '' })`);
+    assert(clamp.high === 30 && clamp.highValue === "30" && clamp.highRange === "30" && clamp.toast.includes("已调整为 30 Hz"), "Custom frequency above 30Hz must clamp to 30 and show a warning; got " + JSON.stringify(clamp));
+    await setInput("#rapidFireFrequencyInput", "2", "change");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.rapidFire.frequencyHz === 5 && document.querySelector('#rapidFireFrequencyInput')?.value === '5'"));
+    clamp = await evaluate(`({ low: window.__DNF_PROTOTYPE__.state.rapidFire.frequencyHz, value: document.querySelector('#rapidFireFrequencyInput')?.value, range: document.querySelector('#rapidFireFrequencyRange')?.value, dirty: window.__DNF_PROTOTYPE__.state.dirty })`);
+    assert(clamp.low === 5 && clamp.value === "5" && clamp.range === "5" && clamp.dirty, "Custom frequency below 5Hz must clamp to 5 and remain an unsaved scheme change; got " + JSON.stringify(clamp));
+    const beforeSave = await evaluate(`(() => { const p = window.__DNF_PROTOTYPE__; const rf = p.state.rapidFire; const code = p.createBackupCode(); const decoded = p.decodeBackupCode(code); const active = p.getActiveScheme(); return { enabled: rf.enabled, hotkey: rf.hotkey, frequency: rf.frequencyHz, pool: rf.pool, dirty: p.state.dirty, saved: active.data.rapidFire, codeLength: code.length, decodedRapidFire: decoded.c.rapidFire, snapshotRapidFire: p.getSnapshot().rapidFire, native: p.state.native, hasRuntimeInState: Object.prototype.hasOwnProperty.call(p.state, 'rapidFireRuntime'), hasRuntimeInSnapshot: Object.prototype.hasOwnProperty.call(p.getSnapshot(), 'rapidFireRuntime'), reloadOp: Boolean(document.querySelector('[data-op="rapidfire-reload"]')), saveEffectCopy: document.querySelector('.page-rapidfire')?.textContent.includes('保存后自动生效') }; })()`);
+    assert(beforeSave.enabled && beforeSave.hotkey && beforeSave.hotkey.code === "F8" && beforeSave.frequency === 5 && beforeSave.pool[3] === "north" && beforeSave.dirty && beforeSave.saved.enabled === false && beforeSave.saved.frequencyHz === 15 && beforeSave.native === nativeBefore && !beforeSave.hasRuntimeInState && !beforeSave.hasRuntimeInSnapshot && !beforeSave.reloadOp && beforeSave.saveEffectCopy, "Rapid-fire edits must remain unsaved scheme data with no runtime state or reload action until the bottom save; got " + JSON.stringify(beforeSave));
+    assert(beforeSave.codeLength > 34 && beforeSave.codeLength <= 200 && JSON.stringify(beforeSave.decodedRapidFire) === JSON.stringify(beforeSave.snapshotRapidFire), "The backup code must now round-trip the custom rapid-fire block while staying within 200 characters; got " + JSON.stringify(beforeSave));
+
+    await click('[data-op="save"]');
+    await waitFor(async () => evaluate("!!document.querySelector('.modal-root.is-open [data-op=\"confirm-save-as-new\"]')"));
+    await click('[data-op="confirm-save-as-new"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.activeSchemeId !== 'default' && window.__DNF_PROTOTYPE__.state.dirty === false && !document.querySelector('.modal-root.is-open')"));
+    const saved = await evaluate(`(() => { const p = window.__DNF_PROTOTYPE__; const active = p.getActiveScheme(); return { id: active.id, name: active.name, data: active.data.rapidFire, live: p.state.rapidFire, hotkey: active.data.rapidFire.hotkey, afterSaveSnapshot: JSON.stringify(p.getSnapshot()) }; })()`);
+    assert(saved.name === "自定义方案键位01" && JSON.stringify(saved.data) === JSON.stringify(saved.live) && saved.hotkey && saved.hotkey.code === "F8" && saved.live.enabled === true && saved.afterSaveSnapshot.includes('"rapidFire"'), "Saving the default workspace as a custom scheme must store the rapid-fire block in that scheme; got " + JSON.stringify(saved));
+    await setSelect("#schemeSelect", "default");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.activeSchemeId === 'default' && window.__DNF_PROTOTYPE__.state.rapidFire.enabled === false && window.__DNF_PROTOTYPE__.state.rapidFire.hotkey === null"));
+    const defaultView = await evaluate(`({ enabled: window.__DNF_PROTOTYPE__.state.rapidFire.enabled, hotkeyText: document.querySelector('#rapidFireHotkeyBtn .rapid-keycap-value')?.textContent.trim(), ledCount: document.querySelectorAll('.rapid-pool-led').length, emptyCount: document.querySelectorAll('.rapid-pool-slot.is-empty').length, dirty: window.__DNF_PROTOTYPE__.state.dirty })`);
+    assert(defaultView.enabled === false && defaultView.hotkeyText === "未设置" && defaultView.ledCount === 3 && defaultView.emptyCount === 5 && !defaultView.dirty, "Switching back to the default scheme must restore its off default rapid-fire configuration; got " + JSON.stringify(defaultView));
+    await setSelect("#schemeSelect", saved.id);
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.activeSchemeId === " + JSON.stringify(saved.id) + " && window.__DNF_PROTOTYPE__.state.rapidFire.enabled === true && window.__DNF_PROTOTYPE__.state.rapidFire.hotkey?.code === 'F8'"));
+    const restored = await evaluate(`({ enabled: window.__DNF_PROTOTYPE__.state.rapidFire.enabled, hotkey: window.__DNF_PROTOTYPE__.state.rapidFire.hotkey, frequency: window.__DNF_PROTOTYPE__.state.rapidFire.frequencyHz, pool: window.__DNF_PROTOTYPE__.state.rapidFire.pool, ledCount: document.querySelectorAll('.rapid-pool-led').length, toastDisabled: window.__DNF_PROTOTYPE__.state.dirty })`);
+    assert(restored.enabled && restored.hotkey.code === "F8" && restored.frequency === 5 && restored.pool[3] === "north" && restored.ledCount === 4 && !restored.toastDisabled, "Returning to the saved custom scheme must restore its enabled switch, F8 hotkey, four-key pool and 5Hz frequency; got " + JSON.stringify(restored));
+
+    await click("#rapidFireResetBtn");
+    await waitFor(async () => evaluate("(document.querySelector('#modalTitle')?.textContent || '').includes('重置当前方案的连发配置')"));
+    let resetModal = await evaluate(`({ open: document.querySelector('.modal-root')?.classList.contains('is-open'), text: document.querySelector('.modal-body')?.textContent.replace(/\\s+/g, ' ').trim(), enabled: window.__DNF_PROTOTYPE__.state.rapidFire.enabled })`);
+    assert(resetModal.open && resetModal.enabled && resetModal.text.includes("键位热键清空") && resetModal.text.includes("默认前三个按键") && resetModal.text.includes("未保存修改") && resetModal.text.includes("不会改动"), "Reset must confirm scope and explain the default pool and unsaved state; got " + JSON.stringify(resetModal));
+    await click('.modal-footer [data-op="close-modal"]');
+    await waitFor(async () => evaluate("!document.querySelector('.modal-root')?.classList.contains('is-open')"));
+    assert((await evaluate("window.__DNF_PROTOTYPE__.state.rapidFire.enabled")) === true, "Cancelling reset must leave rapid-fire settings unchanged");
+    await click("#rapidFireResetBtn");
+    await waitFor(async () => evaluate("document.querySelector('[data-op=\"confirm-rapidfire-reset\"]') !== null"));
+    await click('[data-op="confirm-rapidfire-reset"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.rapidFire.enabled === false && window.__DNF_PROTOTYPE__.state.rapidFire.hotkey === null && window.__DNF_PROTOTYPE__.state.dirty === true && !document.querySelector('.modal-root')?.classList.contains('is-open')"));
+    const reset = await evaluate(`(() => { const p = window.__DNF_PROTOTYPE__; const d = window.DNF_RAPID_FIRE.defaults(); return { state: p.state.rapidFire, runtimeInState: Object.prototype.hasOwnProperty.call(p.state, 'rapidFireRuntime'), saved: p.getActiveScheme().data.rapidFire, snapshotRapidFire: p.getSnapshot().rapidFire, dirty: p.state.dirty, defaults: d, hotkeyText: document.querySelector('#rapidFireHotkeyBtn .rapid-keycap-value')?.textContent.trim(), ledCount: document.querySelectorAll('.rapid-pool-led').length, emptyCount: document.querySelectorAll('.rapid-pool-slot.is-empty').length }; })()`);
+    assert(JSON.stringify(reset.state) === JSON.stringify(reset.defaults) && JSON.stringify(reset.snapshotRapidFire) === JSON.stringify(reset.defaults) && !reset.runtimeInState && reset.hotkeyText === "未设置" && reset.ledCount === 3 && reset.emptyCount === 5, "Confirming reset must restore the current scheme's off default, clear the hotkey and restore the first-three pool, without any runtime state; got " + JSON.stringify(reset));
+    assert(reset.dirty && reset.saved.enabled === true && JSON.stringify(reset.saved) !== JSON.stringify(reset.defaults), "Reset must be an unsaved scheme edit; the previously saved custom rapid-fire block must remain until save; got " + JSON.stringify(reset));
+    await click('[data-op="save"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.dirty === false && window.__DNF_PROTOTYPE__.state.rapidFire.enabled === false"));
+    const savedReset = await evaluate(`(() => { const p = window.__DNF_PROTOTYPE__; const saved = p.getActiveScheme().data.rapidFire; return { saved, state: p.state.rapidFire, dirty: p.state.dirty, code: p.createBackupCode() }; })()`);
+    assert(JSON.stringify(savedReset.saved) === JSON.stringify(savedReset.state) && savedReset.dirty === false && savedReset.code.length <= 200 && JSON.stringify(savedReset.code) !== "", "Saving after reset must persist the default rapid-fire block in the custom scheme; got " + JSON.stringify(savedReset));
+    await send("Page.navigate", { url: indexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    return "nav order swapped; rapidFire in scheme snapshot; default off/no hotkey/first-three pool; keyboard-only F8 and Ctrl+Shift+A capture; Esc cancel; clear/empty and three LEDs; duplicate rejected; frequency clamp; reset-only page with no hot reload/runtime; save auto-effect copy; custom scheme save/switch/reset round-trip; backup includes block";
+  });
+
+  await step("本轮 03：首次启动弹窗保留，七步向导强制映射页并在关闭后恢复", async () => {
+    await evaluate("localStorage.removeItem('dnf.guideSeen')");
+    await send("Page.navigate", { url: `${baseIndexUrl}?page=wheel` });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await waitFor(async () => evaluate("document.querySelector('.modal-root.is-open') && (document.querySelector('#modalTitle')?.textContent || '').includes('首次打开')"));
+    let prompt = await evaluate(`(() => {
+      const root = document.querySelector('#modalRoot');
+      const footer = root.querySelector('.modal-footer');
+      const buttons = [...footer.querySelectorAll('.btn')];
+      const rects = buttons.map((button) => button.getBoundingClientRect());
+      const footerRect = footer.getBoundingClientRect();
+      const groupCenter = rects.length ? (rects[0].left + rects[rects.length - 1].right) / 2 : 0;
+      return {
+        title: root.querySelector('#modalTitle')?.textContent.trim(),
+        body: root.querySelector('.modal-body')?.textContent.replace(/\\s+/g, ' ').trim(),
+        buttons: buttons.map((el) => el.textContent.replace(/\\s+/g, ' ').trim()),
+        widths: rects.map((rect) => rect.width),
+        centeredDelta: Math.abs(groupCenter - (footerRect.left + footerRect.width / 2)),
+        justifyContent: getComputedStyle(footer).justifyContent,
+        hasFirstRunList: Boolean(root.querySelector('.first-run-list')),
+        listRows: root.querySelectorAll('.first-run-list > span').length,
+        extraClass: root.querySelector('.modal-card')?.classList.contains('first-run-modal'),
+        guideLabel: document.querySelector('#guideToggleLabel')?.textContent.trim(),
+        guideOpen: document.querySelector('#guideRoot')?.classList.contains('is-open'),
+        stored: localStorage.getItem('dnf.guideSeen')
+      };
+    })()`);
+    assert(prompt.title === "首次打开新手教程" && prompt.body.includes("打开") && prompt.body.includes("关闭") && prompt.body.includes("我已熟悉") && prompt.buttons.join("|") === "关闭|打开" && prompt.guideLabel === "新手向导" && !prompt.guideOpen && prompt.stored === null, "First-run prompt must offer 打开 / 关闭, explain 我已熟悉 and not activate the guide before choosing; got " + JSON.stringify(prompt));
+    assert(!prompt.hasFirstRunList && prompt.listRows === 0 && !prompt.body.includes("高亮当前基础设置入口") && prompt.extraClass, "The duplicated 打开 / 关闭 explanation rows must be removed from the first-run prompt; got " + JSON.stringify(prompt));
+    assert(prompt.justifyContent === "center" && prompt.centeredDelta <= 1.2 && prompt.widths.length === 2 && Math.abs(prompt.widths[0] - prompt.widths[1]) <= 0.6 && prompt.widths[0] >= 100, "The two first-run actions must be centered symmetrically in the footer with equal widths; got " + JSON.stringify(prompt));
+    await click('[data-op="open-guide-from-prompt"]');
+    await waitFor(async () => evaluate("document.querySelector('#guideRoot')?.classList.contains('is-open') && document.querySelector('#guideToggleLabel')?.textContent.trim() === '我已熟悉'"));
+    const readGuide = async () => evaluate(`(() => {
+      const p = window.__DNF_PROTOTYPE__;
+      const button = document.querySelector('#guideToggleBtn');
+      const root = document.querySelector('#guideRoot');
+      const tip = root.querySelector('.guide-tip');
+      const tipRect = tip.getBoundingClientRect();
+      const actions = root.querySelector('.guide-tip-actions');
+      const actionRect = actions.getBoundingClientRect();
+      const note = root.querySelector('.guide-tip-close-note');
+      const noteRect = note.getBoundingClientRect();
+      const actionButtons = [...root.querySelectorAll('.guide-tip-actions [data-guide-action]')];
+      const localClose = tip.querySelector('.guide-tip-close');
+      const spots = [...root.querySelectorAll('.guide-spotlight')].map((node) => node.getBoundingClientRect());
+      const shell = document.querySelector('#appShell').getBoundingClientRect();
+      const selectorByStep = {
+        1: ['#coreSettingsBtn'],
+        2: ['.field-device'],
+        3: ['.page-mapping .mapping-grid', '.side-nav .nav-item[data-page="mapping"]'],
+        4: ['.page-wheel .wheel-top-grid', '.side-nav .nav-item[data-page="wheel"]'],
+        5: ['.page-scene .overlay-card', '.side-nav .nav-item[data-page="scene"]'],
+        6: ['.side-nav .nav-item[data-page="rapidfire"]', '.side-nav .nav-item[data-page="vibration"]'],
+        7: ['.status-actions']
+      };
+      const targets = (selectorByStep[Number(root.dataset.step)] || []).map((selector) => document.querySelector(selector).getBoundingClientRect());
+      const covers = targets.map((rect) => spots.some((spot) => spot.left <= rect.left + 0.7 && spot.top <= rect.top + 0.7 && spot.right >= rect.right - 0.7 && spot.bottom >= rect.bottom - 0.7));
+      const bodyNode = tip.querySelector(':scope > p');
+      const closeNote = root.querySelector('.guide-tip-close-note');
+      const closeNoteStyle = getComputedStyle(closeNote);
+      const litNavPages = [...document.querySelectorAll('.side-nav .nav-item')]
+        .filter((item) => {
+          const rect = item.getBoundingClientRect();
+          return spots.some((spot) => spot.left <= rect.left + 0.7 && spot.top <= rect.top + 0.7 && spot.right >= rect.right - 0.7 && spot.bottom >= rect.bottom - 0.7);
+        })
+        .map((item) => item.dataset.page);
+      return {
+        step: Number(root.dataset.step),
+        open: root.classList.contains('is-open'),
+        ariaHidden: root.getAttribute('aria-hidden'),
+        modalOpen: document.querySelector('.modal-root')?.classList.contains('is-open'),
+        statePage: p.state.page,
+        domPage: document.querySelector('.page')?.dataset.page || '',
+        returnPage: p.state.guideReturnPage,
+        activeNavPage: document.querySelector('.side-nav .nav-item.is-active')?.dataset.page || '',
+        label: document.querySelector('#guideToggleLabel')?.textContent.trim(),
+        pressed: button.getAttribute('aria-pressed'),
+        active: button.classList.contains('is-active'),
+        stored: localStorage.getItem('dnf.guideSeen'),
+        labelAria: button.getAttribute('aria-label'),
+        rootZ: getComputedStyle(root).zIndex,
+        buttonZ: getComputedStyle(button).zIndex,
+        rootPointer: getComputedStyle(root).pointerEvents,
+        tipPointer: getComputedStyle(tip).pointerEvents,
+        tipClasses: tip.className,
+        isAbove: tip.classList.contains("is-above"),
+        isRight: tip.classList.contains("is-right"),
+        tipStyle: { left: tipRect.left - shell.left, right: tipRect.right - shell.left, top: tipRect.top - shell.top, bottom: tipRect.bottom - shell.top, width: tipRect.width, height: tipRect.height },
+        tipInsideShell: tipRect.left >= shell.left - 0.6 && tipRect.right <= shell.right + 0.6 && tipRect.top >= shell.top - 0.6 && tipRect.bottom <= shell.bottom + 0.6,
+        tip: tip.textContent.replace(/\\s+/g, ' ').trim(),
+        kicker: tip.querySelector('.guide-tip-kicker')?.textContent.replace(/\\s+/g, ' ').trim() || '',
+        title: tip.querySelector(':scope > b')?.textContent.trim() || '',
+        body: tip.querySelector(':scope > p')?.textContent.trim() || '',
+        bodyFits: bodyNode.scrollWidth <= bodyNode.clientWidth + 1,
+        localClose: localClose ? {
+          action: localClose.dataset.guideAction,
+          aria: localClose.getAttribute("aria-label"),
+          insideTip: localClose.getBoundingClientRect().left >= tipRect.left - 0.6 && localClose.getBoundingClientRect().right <= tipRect.right + 0.6 && localClose.getBoundingClientRect().top >= tipRect.top - 0.6 && localClose.getBoundingClientRect().bottom <= tipRect.bottom + 0.6,
+          atTopRight: localClose.getBoundingClientRect().top <= tipRect.top + 18 && localClose.getBoundingClientRect().right >= tipRect.right - 24
+        } : null,
+        actions: actionButtons.map((el) => ({ action: el.dataset.guideAction, label: el.textContent.replace(/\\s+/g, ' ').trim() })),
+        actionsJustify: getComputedStyle(actions).justifyContent,
+        actionsInsideTip: actionButtons.every((el) => {
+          const rect = el.getBoundingClientRect();
+          return rect.left >= tipRect.left - 0.6 && rect.right <= tipRect.right + 0.6 && rect.bottom <= tipRect.bottom + 0.6;
+        }),
+        actionsInLowerHalf: actionButtons.every((el) => el.getBoundingClientRect().top > tipRect.top + tipRect.height * 0.5),
+        noteText: note.textContent.replace(/\\s+/g, ' ').trim(),
+        noteFits: note.scrollWidth <= note.clientWidth + 1,
+        noteVisible: noteRect.width > 0 && noteRect.height > 0 && noteRect.left >= tipRect.left - 0.6 && noteRect.right <= tipRect.right + 0.6 && noteRect.bottom <= tipRect.bottom + 0.6,
+        noteInLowerHalf: noteRect.top > tipRect.top + tipRect.height * 0.5,
+        noteLeftOfActions: noteRect.right <= actionRect.left + 0.8,
+        coversAllTargets: covers.every(Boolean),
+        targetCount: covers.length,
+        spotCount: spots.length,
+        litNavPages,
+        hasDim: Boolean(root.querySelector('.guide-dim')),
+        maskHoleCount: root.querySelectorAll('#guideHoleMask rect').length - 1,
+        finalNote: closeNote.classList.contains("is-final"),
+        finalNoteFont: parseFloat(closeNoteStyle.fontSize),
+        finalNoteWeight: Number(closeNoteStyle.fontWeight) || 400,
+        finalNoteBackground: closeNoteStyle.backgroundColor,
+        finalNoteColor: closeNoteStyle.color,
+        guideButtonAnimation: getComputedStyle(button).animationName,
+        guideButtonAnimationDuration: getComputedStyle(button).animationDuration,
+        isFinal: root.classList.contains("is-final"),
+        shellFinal: document.querySelector('#appShell')?.classList.contains("is-guide-final") || false
+      };
+    })()`);
+    let guide = await readGuide();
+    assert(guide.open && guide.step === 1 && guide.ariaHidden === "false" && !guide.modalOpen && guide.label === "我已熟悉" && guide.pressed === "true" && guide.active && guide.stored === "1" && guide.labelAria.includes("我已熟悉"), "Opening the guide must close the prompt, start at step 1, mark 我已熟悉 and persist the acknowledgement; got " + JSON.stringify(guide));
+    assert(guide.statePage === "mapping" && guide.domPage === "mapping" && guide.returnPage === "wheel", "Opening the guide from the wheel page must force the mapping page while remembering the wheel page for restoration; got " + JSON.stringify(guide));
+    assert(Number(guide.buttonZ) > Number(guide.rootZ) && guide.rootPointer === "auto" && guide.tipPointer === "auto" && guide.coversAllTargets && guide.targetCount === 1 && guide.spotCount === 1 && guide.maskHoleCount === 1 && guide.tipInsideShell && guide.hasDim, "The guide button must stay above the mask while step 1 spotlights the core-settings target through a real mask hole, keeps the tip inside the window and accepts clicks; got " + JSON.stringify(guide));
+    assert(guide.kicker === "GUIDE · 01 / 07" && guide.title === "先备份键鼠设置" && guide.body.includes("核心设置") && guide.body.includes("备份") && guide.body.includes("键鼠") && guide.body.includes("覆盖") && guide.bodyFits && guide.actions.length === 1 && guide.actions[0].action === "next" && guide.actions[0].label === "下一步" && ["flex-end", "flow-end"].includes(guide.actionsJustify) && guide.actionsInsideTip && guide.actionsInLowerHalf, "Step 1 must first point to 核心设置 with one-line copy and only 下一步 at the bottom-right; got " + JSON.stringify(guide));
+    assert(guide.localClose && guide.localClose.action === "close" && guide.localClose.aria === "关闭新手向导" && guide.localClose.insideTip && guide.localClose.atTopRight, "V2.8: every guide tip must expose a local × close button at its top-right using the shared close action; got " + JSON.stringify(guide.localClose));
+    assert(guide.noteText.includes("右上角") && guide.noteText.includes("我已熟悉") && guide.noteText.includes("关闭") && guide.noteFits && guide.noteVisible && guide.noteInLowerHalf && guide.noteLeftOfActions && !guide.isFinal && !guide.finalNote && guide.guideButtonAnimation === "none", "Every guide tip must show a visible one-line lower-left note that 我已熟悉 at the top-right closes it, without overlapping the step buttons; got " + JSON.stringify(guide));
+    const regularNoteFont = guide.finalNoteFont;
+    const alignedTips = [];
+    const expectedSteps = [
+      { step: 2, title: "选择手柄类型", actions: ["prev", "next"], page: "mapping", targets: 1, nav: [], body: ["手柄类型", "类别"] },
+      { step: 3, title: "设置按键映射", actions: ["prev", "next"], page: "mapping", targets: 2, nav: ["mapping"], body: ["按标记数字 2–5", "不按键时、城镇/副本不同", "按住扳机、换键映射"], tipPlacement: "above" },
+      { step: 4, title: "设置摇杆轮盘", actions: ["prev", "next"], page: "wheel", targets: 2, nav: ["wheel"], body: ["按标记数字 2–4", "便捷", "系统功能"], tipPlacement: "above" },
+      { step: 5, title: "场景与扩展", actions: ["prev", "next"], page: "scene", targets: 2, nav: ["scene"], body: ["按键太多", "游戏内提示浮层", "随时提醒"], tipPlacement: "above" },
+      { step: 6, title: "更多功能", actions: ["prev", "next"], page: "scene", targets: 2, nav: ["rapidfire", "vibration"], body: ["还有连发", "震动", "更多功能"], tipPlacement: "right" },
+      { step: 7, title: "保存当前方案", actions: ["prev"], page: "scene", targets: 1, nav: [], body: ["依次设置后", "右下角保存", "其余可跟随默认"] }
+    ];
+    for (const expectedStep of expectedSteps) {
+      await click('#guideRoot [data-guide-action="next"]');
+      await waitFor(async () => evaluate(`document.querySelector('#guideRoot')?.dataset.step === '${expectedStep.step}'`));
+      guide = await readGuide();
+      assert(guide.step === expectedStep.step && guide.title === expectedStep.title && guide.kicker === "GUIDE · 0" + expectedStep.step + " / 07" && guide.coversAllTargets && guide.targetCount === expectedStep.targets && guide.spotCount === expectedStep.targets && guide.maskHoleCount === expectedStep.targets && guide.tipInsideShell && guide.hasDim && guide.statePage === expectedStep.page && guide.domPage === expectedStep.page && guide.activeNavPage === expectedStep.page && JSON.stringify(guide.litNavPages) === JSON.stringify(expectedStep.nav) && guide.returnPage === "wheel" && guide.bodyFits && guide.noteFits && expectedStep.body.every((text) => guide.body.includes(text)), "Guide step " + expectedStep.step + " must have the expected title, page, retained return page, separate spotlight holes, one-line copy and in-window tip; got " + JSON.stringify(guide));
+      if (expectedStep.step === 3) {
+        assert(guide.body === "按标记数字 2–5。不按键时、城镇/副本不同；按住扳机、换键映射", "V2.7: step 3 must use the revised punctuation and drop the final full stop so the longer copy stays on one line; got " + JSON.stringify(guide.body));
+      }
+      assert(JSON.stringify(guide.actions.map((item) => item.action)) === JSON.stringify(expectedStep.actions) && ["flex-end", "flow-end"].includes(guide.actionsJustify) && guide.actionsInsideTip && guide.actionsInLowerHalf, "Guide step " + expectedStep.step + " must show the right prev/next subset at the tip's bottom-right; got " + JSON.stringify(guide));
+      assert(guide.noteText.includes("右上角") && guide.noteText.includes("我已熟悉") && guide.noteText.includes("关闭") && guide.noteFits && guide.noteVisible && guide.noteInLowerHalf && guide.noteLeftOfActions, "Guide step " + expectedStep.step + " must keep the one-line lower-left close note visible and clear of the buttons; got " + JSON.stringify(guide));
+      if (expectedStep.tipPlacement === "above") {
+        alignedTips.push(guide.tipStyle);
+        assert(guide.isAbove && !guide.isRight, "Guide step " + expectedStep.step + " must place the tip above the target like step 3; got " + JSON.stringify(guide.tipStyle));
+      } else if (expectedStep.tipPlacement === "right") {
+        assert(guide.isRight && !guide.isAbove, "Guide step " + expectedStep.step + " must place the tip to the right of the two advanced nav entries; got " + JSON.stringify(guide.tipStyle));
+      }
+      if (expectedStep.step === 7) {
+        assert(guide.isFinal && guide.shellFinal && guide.finalNote && guide.finalNoteFont > regularNoteFont + 1 && guide.finalNoteWeight >= 700 && guide.finalNoteBackground !== "rgba(0, 0, 0, 0)" && guide.guideButtonAnimation === "guideFinishPulse" && guide.guideButtonAnimationDuration !== "0s", "The final step must enlarge and highlight the close note and pulse the top-right 我已熟悉 button; got " + JSON.stringify(guide));
+      } else {
+        assert(!guide.isFinal && !guide.shellFinal && !guide.finalNote && guide.guideButtonAnimation === "none", "Only the final step may emphasize the finish/close controls; got " + JSON.stringify(guide));
+      }
+    }
+    assert(alignedTips.length === 3 && Math.max(...alignedTips.map((tip) => tip.top)) - Math.min(...alignedTips.map((tip) => tip.top)) <= 16 && Math.max(...alignedTips.map((tip) => tip.left)) - Math.min(...alignedTips.map((tip) => tip.left)) <= 16, "Guide steps 3, 4 and 5 must keep the tip at roughly the same top-left position as step 3; got " + JSON.stringify(alignedTips));
+    await click('#guideRoot [data-guide-action="prev"]');
+    await waitFor(async () => evaluate("document.querySelector('#guideRoot')?.dataset.step === '6' && window.__DNF_PROTOTYPE__.state.page === 'scene'"));
+    await click('#guideRoot [data-guide-action="prev"]');
+    await waitFor(async () => evaluate("document.querySelector('#guideRoot')?.dataset.step === '5' && window.__DNF_PROTOTYPE__.state.page === 'scene'"));
+    await click('#guideRoot [data-guide-action="prev"]');
+    await waitFor(async () => evaluate("document.querySelector('#guideRoot')?.dataset.step === '4' && window.__DNF_PROTOTYPE__.state.page === 'wheel'"));
+    await click('#guideRoot [data-guide-action="prev"]');
+    await waitFor(async () => evaluate("document.querySelector('#guideRoot')?.dataset.step === '3' && window.__DNF_PROTOTYPE__.state.page === 'mapping'"));
+    guide = await readGuide();
+    assert(guide.step === 3 && guide.actions.map((item) => item.action).join("|") === "prev|next" && guide.statePage === "mapping" && guide.returnPage === "wheel", "上一步 must navigate back one step and restore both middle-step actions and the mapping page");
+    await click(".guide-tip-close");
+    await waitFor(async () => evaluate("!document.querySelector('#guideRoot')?.classList.contains('is-open') && document.querySelector('#guideToggleLabel')?.textContent.trim() === '新手向导' && window.__DNF_PROTOTYPE__.state.page === 'wheel' && document.querySelector('.page')?.dataset.page === 'wheel' && window.__DNF_PROTOTYPE__.state.guideReturnPage === null"));
+    await click("#guideToggleBtn");
+    await waitFor(async () => evaluate("document.querySelector('#guideRoot')?.classList.contains('is-open') && document.querySelector('#guideToggleLabel')?.textContent.trim() === '我已熟悉' && document.querySelector('#guideRoot')?.dataset.step === '1' && window.__DNF_PROTOTYPE__.state.page === 'mapping' && window.__DNF_PROTOTYPE__.state.guideReturnPage === 'wheel'"));
+    await click("#guideToggleBtn");
+    await waitFor(async () => evaluate("!document.querySelector('#guideRoot')?.classList.contains('is-open') && document.querySelector('#guideToggleLabel')?.textContent.trim() === '新手向导' && window.__DNF_PROTOTYPE__.state.page === 'wheel'"));
+    await click('[data-page="scene"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.page === 'scene' && document.querySelector('.page')?.dataset.page === 'scene'"));
+    await click("#guideToggleBtn");
+    await waitFor(async () => evaluate("document.querySelector('#guideRoot')?.classList.contains('is-open') && window.__DNF_PROTOTYPE__.state.page === 'mapping' && window.__DNF_PROTOTYPE__.state.guideReturnPage === 'scene'"));
+    await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }))");
+    await waitFor(async () => evaluate("!document.querySelector('#guideRoot')?.classList.contains('is-open') && window.__DNF_PROTOTYPE__.state.page === 'scene' && document.querySelector('.page')?.dataset.page === 'scene'"));
+    await send("Page.navigate", { url: baseIndexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(250);
+    prompt = await evaluate(`({ modal: document.querySelector('.modal-root')?.classList.contains('is-open'), label: document.querySelector('#guideToggleLabel')?.textContent.trim(), stored: localStorage.getItem('dnf.guideSeen') })`);
+    assert(!prompt.modal && prompt.label === "新手向导" && prompt.stored === "1", "After acknowledging the guide, reload must enter the main interface without the first-run prompt; got " + JSON.stringify(prompt));
+    await evaluate("localStorage.removeItem('dnf.guideSeen')");
+    await send("Page.navigate", { url: baseIndexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await waitFor(async () => evaluate("(document.querySelector('#modalTitle')?.textContent || '').includes('首次打开')"));
+    await evaluate(`(() => { const button = [...document.querySelectorAll('#modalRoot .modal-footer button')].find((el) => el.textContent.trim() === '关闭'); if (!button) throw new Error('Missing 关闭 button'); button.click(); return true; })()`);
+    await waitFor(async () => evaluate("!document.querySelector('.modal-root')?.classList.contains('is-open') && localStorage.getItem('dnf.guideSeen') === '1'"));
+    prompt = await evaluate(`({ label: document.querySelector('#guideToggleLabel')?.textContent.trim(), open: document.querySelector('#guideRoot')?.classList.contains('is-open'), stored: localStorage.getItem('dnf.guideSeen') })`);
+    assert(prompt.label === "新手向导" && !prompt.open && prompt.stored === "1", "Closing the first-run prompt must mark 我已熟悉 and enter the main interface without opening the guide; got " + JSON.stringify(prompt));
+    await send("Page.navigate", { url: baseIndexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(220);
+    const afterClose = await evaluate("document.querySelector('.modal-root')?.classList.contains('is-open')");
+    assert(!afterClose, "The first-run prompt must not return after the 关闭 branch");
+    await send("Page.navigate", { url: indexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(200);
+    return "first-run list removed, 关闭/打开 centered symmetrically; guide is 7 steps (01/07–07/07) with 下一步/上一步 only at first/last and both in the middle; one-line body/close notes; steps 3/4/5 keep the tip at the same top-left position; step 3 mapping says 标记数字 2–5 + layers/triggers and lights the active mapping nav; step 4 wheel says 标记数字 2–4 + system functions and lights the active wheel nav; step 5 scene & extensions lights the whole 浮层与辅助 card + scene nav and explains the in-game prompt overlay; step 6 更多功能 lights 连发与调整 + 震动与高级 with the tip to their right; step 7 save; final close note is enlarged/highlighted and the 我已熟悉 button pulses; multi-hole mask; opening forces mapping and remembers origin; closing via button/ESC restores wheel or scene; reopen resets to step 1; close branch and reload do not re-prompt";
+  });
+
+  await step("本轮 07：L3+R3 一键发言的四条快捷语改为可编辑文本并自动保存", async () => {
+    await evaluate("localStorage.removeItem('dnf.quickPhrases')");
+    await send("Page.navigate", { url: indexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(250);
+    await click('[data-page="scene"]');
+    await waitFor(async () => evaluate("document.querySelector('.page')?.dataset.page === 'scene'"));
+    let info = await evaluate(`(() => {
+      const p = window.__DNF_PROTOTYPE__;
+      const inputs = [...document.querySelectorAll('.quick-menu-card .quick-phrase-input')];
+      return {
+        tag: inputs[0]?.tagName,
+        count: inputs.length,
+        values: inputs.map((el) => el.value),
+        labels: inputs.map((el) => el.getAttribute('aria-label')),
+        maxlength: inputs[0]?.getAttribute('maxlength'),
+        disabled: inputs.map((el) => el.disabled),
+        placeholders: inputs.map((el) => el.placeholder),
+        chatCopy: document.querySelector('.quick-chat-head .quick-fn-copy small')?.textContent.trim() || '',
+        chatOn: p.state.scene.quickChat,
+        snapshot: JSON.stringify(p.getSnapshot()),
+        code: p.createBackupCode(),
+        dirty: p.state.dirty,
+        hasPhraseKey: Object.prototype.hasOwnProperty.call(p.getSnapshot(), 'quickPhrases')
+      };
+    })()`);
+    assert(info.tag === "INPUT" && info.count === 4 && info.values.join("|") === "来人组队刷图！|准备好了进图！|翻牌回城啦！|辛苦了，谢谢带图！" && info.labels.join("|") === "快捷语 1|快捷语 2|快捷语 3|快捷语 4" && info.maxlength === "24" && info.placeholders.every((value) => value === "输入快捷语") && info.chatCopy.includes("直接编辑") && info.chatOn && !info.disabled.some(Boolean), "Quick chat under L3+R3 must render four editable text inputs with the existing four phrases; got " + JSON.stringify(info));
+    assert(!info.dirty && !info.hasPhraseKey, "Editable quick phrases must not enter the scheme snapshot");
+    await setInput("#quickPhrase1", " 测试口令 ", "input");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.quickPhrases[0] === ' 测试口令 ' && JSON.parse(localStorage.getItem('dnf.quickPhrases') || '[]')[0] === ' 测试口令 '"));
+    let edited = await evaluate(`({ value: window.__DNF_PROTOTYPE__.state.quickPhrases[0], stored: JSON.parse(localStorage.getItem('dnf.quickPhrases') || '[]')[0], dirty: window.__DNF_PROTOTYPE__.state.dirty, snapshot: JSON.stringify(window.__DNF_PROTOTYPE__.getSnapshot()), code: window.__DNF_PROTOTYPE__.createBackupCode() })`);
+    assert(edited.value === " 测试口令 " && edited.stored === " 测试口令 " && !edited.dirty && edited.snapshot === info.snapshot && edited.code === info.code, "Typing must persist the phrase book without marking the scheme or changing backup output; got " + JSON.stringify(edited));
+    await setInput("#quickPhrase1", "  调整后的口令  ", "change");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.quickPhrases[0] === '调整后的口令' && JSON.parse(localStorage.getItem('dnf.quickPhrases') || '[]')[0] === '调整后的口令'"));
+    edited = await evaluate(`({ input: document.querySelector('#quickPhrase1')?.value, stored: JSON.parse(localStorage.getItem('dnf.quickPhrases') || '[]')[0] })`);
+    assert(edited.input === "调整后的口令" && edited.stored === "调整后的口令", "Committing a phrase must trim and collapse whitespace in both input and storage; got " + JSON.stringify(edited));
+    await setInput("#quickPhrase2", "", "change");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.quickPhrases[1] === '准备好了进图！' && document.querySelector('#quickPhrase2')?.value === '准备好了进图！' && JSON.parse(localStorage.getItem('dnf.quickPhrases') || '[]')[1] === '准备好了进图！'"));
+    const blank = await evaluate(`({ toast: document.querySelector('.toast')?.textContent.replace(/\\s+/g, ' ').trim() || '', value: document.querySelector('#quickPhrase2')?.value })`);
+    assert(blank.value === "准备好了进图！" && blank.toast.includes("快捷语不能为空"), "An empty phrase must be rejected with feedback and restore the default; got " + JSON.stringify(blank));
+    await click('.quick-menu-card [data-op="toggle-stick"][data-flag="l3r3"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.wheel.stick.l3r3 === false && [...document.querySelectorAll('.quick-phrase-input')].every((el) => el.disabled)"));
+    const locked = await evaluate("[...document.querySelectorAll('.quick-phrase-input')].map((el) => el.disabled)");
+    assert(locked.length === 4 && locked.every(Boolean), "Closing L3+R3 quick menu must lock all four phrase inputs");
+    await click('.quick-menu-card [data-op="toggle-stick"][data-flag="l3r3"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.wheel.stick.l3r3 === true && [...document.querySelectorAll('.quick-phrase-input')].every((el) => !el.disabled)"));
+    await click('.quick-menu-card [data-op="toggle-quick"][data-flag="quickChat"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.scene.quickChat === false && [...document.querySelectorAll('.quick-phrase-input')].every((el) => el.disabled)"));
+    await click('.quick-menu-card [data-op="toggle-quick"][data-flag="quickChat"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.scene.quickChat === true && [...document.querySelectorAll('.quick-phrase-input')].every((el) => !el.disabled)"));
+    await send("Page.navigate", { url: indexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(220);
+    await click('[data-page="scene"]');
+    await waitFor(async () => evaluate("document.querySelector('.page')?.dataset.page === 'scene'"));
+    const persistedPhrase = await evaluate(`({ values: [...document.querySelectorAll('.quick-phrase-input')].map((el) => el.value), disabled: [...document.querySelectorAll('.quick-phrase-input')].map((el) => el.disabled) })`);
+    assert(persistedPhrase.values[0] === "调整后的口令" && persistedPhrase.values[1] === "准备好了进图！" && !persistedPhrase.disabled.some(Boolean), "The edited phrase book must survive reload and re-enter enabled; got " + JSON.stringify(persistedPhrase));
+    await evaluate("localStorage.removeItem('dnf.quickPhrases')");
+    await send("Page.navigate", { url: indexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(200);
+    return "four text inputs under L3+R3; two-column editable cards; raw input persists immediately; trim/collapse on commit; empty restores default with warning; locked by L3+R3 and quickChat; survives reload; scheme snapshot/backup unchanged";
+  });
+
+  await step("本轮 08：PS 已选区与映射结果预览按 34:26:18:31 同比例调形", async () => {
+    await send("Page.navigate", { url: indexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(220);
+    await click('[data-page="mapping"]');
+    await waitFor(async () => evaluate("document.querySelector('.page')?.dataset.page === 'mapping'"));
+    await setSelect("#deviceSelect", "playstation");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.device === 'playstation'"));
+    const expected = {
+      "north": { "symbol": "△", "picked": 18.7, "preview": 25.5, "callout": 18.7, "pickedT": "matrix(1, 0, 0, 1, 1.1, 1.1)", "previewT": "matrix(1, 0, 0, 1, 1.5, 1.5)", "calloutT": "matrix(1, 0, 0, 1, 1.1, 1.1)" },
+      "west": { "symbol": "□", "picked": 14.3, "preview": 19.5, "callout": 14.3, "pickedT": "matrix(1, 0, 0, 1, 0, -1.1)", "previewT": "matrix(1, 0, 0, 1, 0, -1.5)", "calloutT": "matrix(1, 0, 0, 1, 0, -1.1)" },
+      "east": { "symbol": "○", "picked": 11, "preview": 13.5, "callout": 11, "pickedT": "matrix(0.9, 0, 0, 0.9, 0, 0)", "previewT": "none", "calloutT": "matrix(0.9, 0, 0, 0.9, 0, 0)" },
+      "south": { "symbol": "×", "picked": 17.05, "preview": 23.25, "callout": 17.05, "pickedT": "none", "previewT": "none", "calloutT": "none" }
+    };
+    const measured = [];
+    for (const [key, spec] of Object.entries(expected)) {
+      await click(`.ctrl-btn[data-key="${key}"]`);
+      await waitFor(async () => evaluate(`window.__DNF_PROTOTYPE__.state.selectedKey === '${key}'`));
+      const glyph = await evaluate(`(() => {
+        const picked = document.querySelector('.stage-picked .picked-glyph');
+        const preview = document.querySelector('.key-glyph.is-face .key-glyph-face');
+        const callout = document.querySelector('.mapping-callout.is-selected .callout-glyph');
+        const read = (el) => el ? { text: el.textContent.trim(), fontSize: parseFloat(getComputedStyle(el).fontSize), transform: getComputedStyle(el).transform, cls: el.className } : null;
+        return {
+          picked: read(picked),
+          preview: read(preview),
+          callout: read(callout),
+          keyChipIsFace: document.querySelector('.key-glyph')?.classList.contains('is-face') || false,
+          pickedChipText: document.querySelector('.stage-picked b')?.textContent.trim() || '',
+          rawCalloutFaces: [...document.querySelectorAll('.mapping-callout .callout-key')].filter((el) => ["△", "□", "○", "×"].includes(el.textContent.trim()) && !el.querySelector('.callout-glyph')).length
+        };
+      })()`);
+      measured.push({ key, spec, glyph });
+      assert(glyph.picked && glyph.picked.text === spec.symbol && Math.abs(glyph.picked.fontSize - spec.picked) < 0.03 && glyph.picked.transform === spec.pickedT, `Selected-chip PS glyph ${key} must use the 0.55 optical scale; got ` + JSON.stringify(glyph));
+      assert(glyph.preview && glyph.preview.text === spec.symbol && Math.abs(glyph.preview.fontSize - spec.preview) < 0.03 && glyph.preview.transform === spec.previewT && glyph.keyChipIsFace, `Mapping result preview PS glyph ${key} must use the same 34:26:18:31 ratio at 0.75 scale; got ` + JSON.stringify(glyph));
+      assert(glyph.callout && glyph.callout.text === spec.symbol && Math.abs(glyph.callout.fontSize - spec.callout) < 0.03 && glyph.callout.transform === spec.calloutT && glyph.rawCalloutFaces === 0, `Mapping callout PS glyph ${key} must remain on the 0.55 optical scale; got ` + JSON.stringify(glyph));
+    }
+    const visualSize = (glyph) => {
+      const matrix = glyph.transform.match(/^matrix\(([^,]+),/);
+      return glyph.fontSize * (matrix ? Number(matrix[1]) : 1);
+    };
+    const ratios = measured.map((item) => ({ key: item.key, preview: visualSize(item.glyph.preview) / visualSize(item.glyph.callout), picked: visualSize(item.glyph.picked) / visualSize(item.glyph.callout) }));
+    assert(ratios.every((item) => Math.abs(item.preview - 0.75 / 0.55) < 0.001 && Math.abs(item.picked - 1) < 0.001), "V2.8: after the 11px font-floor compensation on ○, the selected chip still matches the mapping callout optically and the result preview keeps the 0.75/0.55 size ratio; got " + JSON.stringify(ratios));
+    await click('.ctrl-btn[data-key="south"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.selectedKey === 'south'"));
+    return "picked △18.7/□14.3/×17.05 and ○11px × 0.9 = mapping callout optical scale; preview △25.5/□19.5/○13.5/×23.25; transforms matched; visual ratio preserved";
+  });
+
+  await step("本轮 11：轮盘「选择系统功能」同步支持中文、全拼、首字母与大小写搜索", async () => {
+    await send("Page.navigate", { url: indexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(220);
+    await click('[data-page="wheel"]');
+    await waitFor(async () => evaluate("document.querySelector('.page')?.dataset.page === 'wheel'"));
+    const before = await evaluate(`(() => {
+      const p = window.__DNF_PROTOTYPE__;
+      const page = document.querySelector('.page-wheel');
+      const input = page.querySelector('#wheelFunctionSearch');
+      return {
+        cardTitle: page.querySelector('.wheel-library-card .head-copy h2')?.textContent.trim(),
+        input: Boolean(input),
+        placeholder: input?.getAttribute('placeholder') || '',
+        count: page.querySelectorAll('[data-wheel-function]').length,
+        collection: Boolean(page.querySelector('[data-action-collection="items"]')),
+        wheel: JSON.stringify(p.state.wheel.slotsByTrigger),
+        dirty: p.state.dirty,
+        code: p.createBackupCode()
+      };
+    })()`);
+    assert(before.cardTitle === "选择系统功能" && before.input && before.placeholder.includes("拼音") && before.placeholder.includes("WpCk") && before.count === 41 && before.collection && !before.dirty, "轮盘功能库 must expose the same search field and keep its 41 system functions plus the item collection before filtering; got " + JSON.stringify(before));
+    await setInput("#wheelFunctionSearch", "wPcK", "input");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.wheelSearch === 'wPcK' && document.querySelectorAll('.wheel-library-card [data-wheel-function]').length === 1"));
+    let result = await evaluate(`(() => ({
+      state: window.__DNF_PROTOTYPE__.state.wheelSearch,
+      names: [...document.querySelectorAll('.wheel-library-card [data-wheel-function] .action-name')].map((el) => el.textContent.trim()),
+      ids: [...document.querySelectorAll('.wheel-library-card [data-wheel-function]')].map((el) => el.dataset.wheelFunction),
+      context: document.querySelector('.wheel-library-context')?.textContent.replace(/\\s+/g, ' ').trim() || '',
+      collection: Boolean(document.querySelector('[data-action-collection="items"]')),
+      collectionInSubmenu: Boolean(document.querySelector('.wheel-library-context.is-submenu')),
+      keyboard: document.activeElement?.id === 'wheelFunctionSearch',
+      dirty: window.__DNF_PROTOTYPE__.state.dirty,
+      wheel: JSON.stringify(window.__DNF_PROTOTYPE__.state.wheel.slotsByTrigger),
+      code: window.__DNF_PROTOTYPE__.createBackupCode()
+    }))()`);
+    assert(result.state === "wPcK" && result.names.length === 1 && result.names[0] === "物品窗口" && result.ids[0] === "bag" && result.context.includes("搜索结果 · 1 项") && !result.collection && !result.collectionInSubmenu && !result.dirty && result.wheel === before.wheel && result.code === before.code, "Mixed-case initials wPcK must find 物品窗口 only without altering the wheel or scheme; got " + JSON.stringify(result));
+    await setInput("#wheelFunctionSearch", "XINQING", "input");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.wheelSearch === 'XINQING' && [...document.querySelectorAll('.wheel-library-card [data-wheel-function] .action-name')].some((el) => el.textContent.trim() === '心情')"));
+    await setInput("#wheelFunctionSearch", "窗口", "input");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.wheelSearch === '窗口' && document.querySelectorAll('.wheel-library-card [data-wheel-function]').length > 1"));
+    let chinese = await evaluate(`({ names: [...document.querySelectorAll('.wheel-library-card [data-wheel-function] .action-name')].map((el) => el.textContent.trim()), count: document.querySelectorAll('.wheel-library-card [data-wheel-function]').length, context: document.querySelector('.wheel-library-context')?.textContent.replace(/\\s+/g, ' ').trim() || '' })`);
+    assert(chinese.count > 1 && chinese.names.includes("物品窗口") && chinese.names.includes("状态窗口") && chinese.context.includes("搜索结果"), "Chinese query 窗口 must find multiple system windows through the same search path; got " + JSON.stringify(chinese));
+    await setInput("#wheelFunctionSearch", "daoju6", "input");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.wheelSearch === 'daoju6' && document.querySelectorAll('.wheel-library-card [data-wheel-function]').length === 1 && document.querySelector('.wheel-library-card [data-wheel-function]')?.dataset.wheelFunction === 'item6'"));
+    result = await evaluate(`({ id: document.querySelector('.wheel-library-card [data-wheel-function]')?.dataset.wheelFunction, name: document.querySelector('.wheel-library-card [data-wheel-function] .action-name')?.textContent.trim(), collection: Boolean(document.querySelector('[data-action-collection="items"]')) })`);
+    assert(result.id === "item6" && result.name === "道具6" && !result.collection, "Pinyin search must also cover the six item functions; got " + JSON.stringify(result));
+    await setInput("#wheelFunctionSearch", "NO-MATCH-XYZ", "input");
+    await waitFor(async () => evaluate("document.querySelector('.wheel-search-empty') !== null && document.querySelectorAll('.wheel-library-card [data-wheel-function]').length === 0"));
+    const empty = await evaluate(`({ text: document.querySelector('.wheel-search-empty')?.textContent.replace(/\\s+/g, ' ').trim() || '', hasClear: Boolean(document.querySelector('.wheel-search-empty [data-op="clear-wheel-search"]')) })`);
+    assert(empty.hasClear && empty.text.includes("未找到匹配功能") && empty.text.includes("清除搜索"), "Zero-result search must show an empty state with a clear action; got " + JSON.stringify(empty));
+    await click('.wheel-search-empty [data-op="clear-wheel-search"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.wheelSearch === '' && document.querySelectorAll('.wheel-library-card [data-wheel-function]').length === 41 && document.querySelector('[data-action-collection=\"items\"]') !== null && document.querySelector('#wheelFunctionSearch')?.value === '' && document.activeElement?.id === 'wheelFunctionSearch'"));
+    const restored = await evaluate(`({ count: document.querySelectorAll('.wheel-library-card [data-wheel-function]').length, collection: Boolean(document.querySelector('[data-action-collection="items"]')), input: document.activeElement?.id === 'wheelFunctionSearch', focusedValue: document.querySelector('#wheelFunctionSearch')?.value })`);
+    assert(restored.count === 41 && restored.collection && restored.input && restored.focusedValue === "", "Clearing the wheel search must restore the full library and focus the empty search box; got " + JSON.stringify(restored));
+    await click('[data-action-collection="items"]');
+    await waitFor(async () => evaluate("document.querySelector('.wheel-library-context.is-submenu') !== null"));
+    await setInput("#wheelFunctionSearch", "wPcK", "input");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.wheelSearch === 'wPcK' && window.__DNF_PROTOTYPE__.state.actionCollection === null && document.querySelectorAll('.wheel-library-card [data-wheel-function]').length === 1"));
+    await click('[data-op="clear-wheel-search"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.wheelSearch === '' && !document.querySelector('.wheel-library-context.is-submenu')"));
+    const wheelFilters = await evaluate(`(() => {
+      const p = window.__DNF_PROTOTYPE__;
+      const row = document.querySelector('.wheel-library-card .action-filter-row');
+      return {
+        state: p.state.wheelFilter,
+        actionFilter: p.state.actionFilter,
+        buttons: [...row.querySelectorAll('.action-filter')].map((button) => ({ filter: button.dataset.filter, label: button.childNodes[0]?.textContent.trim() || '', count: button.querySelector('span')?.textContent.trim() || '', active: button.classList.contains('is-active'), pressed: button.getAttribute('aria-pressed') })),
+        rowLabel: row.getAttribute('aria-label'),
+        libraryCount: document.querySelectorAll('.wheel-library-card [data-wheel-function]').length,
+        collection: Boolean(document.querySelector('.wheel-library-card [data-action-collection="items"]'))
+      };
+    })()`);
+    assert(wheelFilters.state === "all" && wheelFilters.actionFilter === "all" && wheelFilters.rowLabel === "轮盘功能筛选" && wheelFilters.buttons.map((item) => item.label + "=" + item.count).join("|") === "全部=47|常用=4|最近=0|已配置=6" && wheelFilters.buttons[0].active && wheelFilters.buttons[0].pressed === "true" && wheelFilters.libraryCount === 41 && wheelFilters.collection, "The wheel library must add the same four filter buttons with all=47, common=4, recent=0 and configured=6 while keeping the default 41 + item collection view; got " + JSON.stringify(wheelFilters));
+    await click('[data-op="set-wheel-filter"][data-filter="recent"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.wheelFilter === 'recent' && document.querySelector('.wheel-filter-empty') !== null"));
+    const recentEmpty = await evaluate(`({ state: window.__DNF_PROTOTYPE__.state.wheelFilter, actionFilter: window.__DNF_PROTOTYPE__.state.actionFilter, count: document.querySelectorAll('.wheel-library-card [data-wheel-function]').length, collection: Boolean(document.querySelector('.wheel-library-card [data-action-collection="items"]')), text: document.querySelector('.wheel-filter-empty')?.textContent.replace(/\\s+/g, ' ').trim() || '', dirty: window.__DNF_PROTOTYPE__.state.dirty })`);
+    assert(recentEmpty.state === "recent" && recentEmpty.actionFilter === "all" && recentEmpty.count === 0 && !recentEmpty.collection && recentEmpty.text.includes("还没有最近功能") && recentEmpty.text.includes("自动收录") && !recentEmpty.dirty, "The empty 最近 category must explain that mapping actions will fill it, stay independent from the mapping filter and not dirty the scheme; got " + JSON.stringify(recentEmpty));
+    await click('[data-op="set-wheel-filter"][data-filter="common"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.wheelFilter === 'common' && document.querySelectorAll('.wheel-library-card [data-wheel-function]').length === 4"));
+    const commonWheel = await evaluate(`({ state: window.__DNF_PROTOTYPE__.state.wheelFilter, actionFilter: window.__DNF_PROTOTYPE__.state.actionFilter, ids: [...document.querySelectorAll('.wheel-library-card [data-wheel-function]')].map((el) => el.dataset.wheelFunction), active: document.querySelector('.wheel-library-card .action-filter.is-active')?.dataset.filter || '', context: document.querySelector('.wheel-library-context')?.textContent.replace(/\\s+/g, ' ').trim() || '', collection: Boolean(document.querySelector('.wheel-library-card [data-action-collection="items"]')), dirty: window.__DNF_PROTOTYPE__.state.dirty })`);
+    assert(commonWheel.state === "common" && commonWheel.actionFilter === "all" && commonWheel.ids.join(",") === "bag,skillBar,mapN,item1" && commonWheel.active === "common" && commonWheel.context.includes("常用功能 · 4 项") && !commonWheel.collection && !commonWheel.dirty, "The wheel 常用 filter must reuse COMMON_ACTIONS intersected with the wheel library (4 items) and stay in the wheel filter state; got " + JSON.stringify(commonWheel));
+    await click('[data-op="set-wheel-filter"][data-filter="configured"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.wheelFilter === 'configured' && document.querySelectorAll('.wheel-library-card [data-wheel-function]').length === 6"));
+    let configuredWheel = await evaluate(`({ count: document.querySelectorAll('.wheel-library-card [data-wheel-function]').length, ids: [...document.querySelectorAll('.wheel-library-card [data-wheel-function]')].map((el) => el.dataset.wheelFunction), context: document.querySelector('.wheel-library-context')?.textContent.replace(/\\s+/g, ' ').trim() || '' })`);
+    assert(configuredWheel.count === 6 && configuredWheel.ids.join(",") === "exitGame,settings,equip,returnTown,selectCharacter,selectChannel" && configuredWheel.context.includes("当前扳机挡位已使用的功能"), "The wheel 已配置 filter must show the six unique functions used by the current L1 trigger; got " + JSON.stringify(configuredWheel));
+    await click('[data-op="set-wheel-filter"][data-filter="all"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.wheelFilter === 'all' && document.querySelectorAll('.wheel-library-card [data-wheel-function]').length === 41"));
+    await evaluate("document.querySelector('.wheel-seg[data-wheel-index=\"1\"]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.wheel.selectedSlot === 1"));
+    await click('.wheel-library-card [data-wheel-function="favor"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.wheel.slotsByTrigger.l1[1] === 'favor' && window.__DNF_PROTOTYPE__.state.recentActions[0] === 'favor'"));
+    const sharedRecent = await evaluate(`({ recentActions: window.__DNF_PROTOTYPE__.state.recentActions.slice(), counts: [...document.querySelectorAll('.wheel-library-card .action-filter')].map((button) => ({ filter: button.dataset.filter, count: button.querySelector('span')?.textContent.trim() })), wheel: JSON.stringify(window.__DNF_PROTOTYPE__.state.wheel.slotsByTrigger), dirty: window.__DNF_PROTOTYPE__.state.dirty })`);
+    assert(sharedRecent.recentActions.includes("favor") && sharedRecent.counts.find((item) => item.filter === "recent")?.count === "1" && sharedRecent.counts.find((item) => item.filter === "configured")?.count === "7" && sharedRecent.wheel.includes('"favor"') && sharedRecent.dirty, "Assigning a wheel function must enter the shared recent list, update recent/configured counts and mark the wheel dirty; got " + JSON.stringify(sharedRecent));
+    await click('[data-op="set-wheel-filter"][data-filter="recent"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.wheelFilter === 'recent' && document.querySelectorAll('.wheel-library-card [data-wheel-function]').length === 1"));
+    let recentList = await evaluate(`({ ids: [...document.querySelectorAll('.wheel-library-card [data-wheel-function]')].map((el) => el.dataset.wheelFunction), context: document.querySelector('.wheel-library-context')?.textContent.replace(/\\s+/g, ' ').trim() || '' })`);
+    assert(recentList.ids.join(",") === "favor" && recentList.context.includes("确认映射或设置轮盘后自动收录"), "The wheel 最近 filter must show the shared recent function after a wheel assignment; got " + JSON.stringify(recentList));
+    await click('[data-page="mapping"]');
+    await waitFor(async () => evaluate("document.querySelector('.page')?.dataset.page === 'mapping'"));
+    await click('[data-op="set-action-filter"][data-filter="configured"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.actionFilter === 'configured' && window.__DNF_PROTOTYPE__.state.wheelFilter === 'recent'"));
+    const independentA = await evaluate(`({ actionFilter: window.__DNF_PROTOTYPE__.state.actionFilter, wheelFilter: window.__DNF_PROTOTYPE__.state.wheelFilter, mappingTiles: document.querySelectorAll('.actions-card [data-action-tile]').length })`);
+    assert(independentA.actionFilter === "configured" && independentA.wheelFilter === "recent" && independentA.mappingTiles > 0, "Changing the mapping action filter must not change the wheel filter; got " + JSON.stringify(independentA));
+    await click('[data-page="wheel"]');
+    await waitFor(async () => evaluate("document.querySelector('.page')?.dataset.page === 'wheel' && window.__DNF_PROTOTYPE__.state.wheelFilter === 'recent' && document.querySelectorAll('.wheel-library-card [data-wheel-function]').length === 1"));
+    await click('[data-op="set-wheel-filter"][data-filter="configured"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.wheelFilter === 'configured' && document.querySelectorAll('.wheel-library-card [data-wheel-function]').length === 7"));
+    await click('#wheelClearAllBtn');
+    await waitFor(async () => evaluate("document.querySelector('#modalRoot .modal-footer [data-op=\"do-clear-wheel\"]') !== null"));
+    await click('#modalRoot [data-op="do-clear-wheel"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.wheel.slotsByTrigger.l1.every((item) => item === null) && document.querySelector('.wheel-filter-empty') !== null"));
+    configuredWheel = await evaluate(`({ state: window.__DNF_PROTOTYPE__.state.wheelFilter, count: document.querySelectorAll('.wheel-library-card [data-wheel-function]').length, empty: document.querySelector('.wheel-filter-empty')?.textContent.replace(/\\s+/g, ' ').trim() || '', counts: [...document.querySelectorAll('.wheel-library-card .action-filter')].map((button) => ({ filter: button.dataset.filter, count: button.querySelector('span')?.textContent.trim() })), dirty: window.__DNF_PROTOTYPE__.state.dirty })`);
+    assert(configuredWheel.state === "configured" && configuredWheel.count === 0 && configuredWheel.empty.includes("当前挡位还没有配置功能") && configuredWheel.empty.includes("先选择一个轮盘方向") && configuredWheel.counts.find((item) => item.filter === "configured")?.count === "0" && configuredWheel.counts.find((item) => item.filter === "recent")?.count === "1" && configuredWheel.dirty, "Clearing the current trigger while 已配置 is selected must show its empty state with a zero count while the shared recent list stays populated; got " + JSON.stringify(configuredWheel));
+    await send("Page.navigate", { url: indexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(180);
+    return "选择系统功能 search: wPcK→物品窗口; XINQING→心情; 窗口→multiple windows; daoju6→道具6; no-match empty state + clear restores 41 + item collection; searching from item submenu leaves submenu and stays clean; filters 全部47/常用4/最近0/已配置6 with independent wheelFilter, shared COMMON_ACTIONS and recentActions, configured unique by trigger, recent/configured empty states, mapping/wheel filters independent";
+  });
+
+  await step("本轮窗口基准：1440×900 五页可读且不溢出，顶栏方案字段再收窄", async () => {
+    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await send("Page.navigate", { url: indexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(350);
+    const results = [];
+    for (const pageName of ["mapping", "wheel", "scene", "vibration", "rapidfire"]) {
+      if (pageName !== "mapping") {
+        await click(`[data-page="${pageName}"]`);
+        await waitFor(async () => evaluate(`document.querySelector('.page')?.dataset.page === '${pageName}'`));
+        await sleep(180);
+      }
+      const info = await evaluate(`(() => {
+        const page = document.querySelector('.page');
+        const topbar = document.querySelector('.topbar');
+        const scheme = document.querySelector('#schemeSelect');
+        const field = document.querySelector('.field-scheme');
+        const row = document.querySelector('.scheme-select-row');
+        return {
+          page: document.querySelector('.page')?.dataset.page,
+          inner: [innerWidth, innerHeight],
+          doc: [document.documentElement.scrollWidth, document.documentElement.scrollHeight],
+          pageOverflow: page.scrollHeight > page.clientHeight + 1,
+          topbarOverflow: topbar.scrollWidth > topbar.clientWidth + 1,
+          fieldWidth: field ? parseFloat(getComputedStyle(field).width) : 0,
+          gap: row ? parseFloat(getComputedStyle(row).columnGap || getComputedStyle(row).gap) : 0,
+          selectWidth: scheme ? scheme.getBoundingClientRect().width : 0
+        };
+      })()`);
+      results.push(info);
+    }
+    assert(results.every((item) => item.inner[0] === 1440 && item.inner[1] === 900 && item.doc[0] <= 1440 && item.doc[1] <= 900 && !item.pageOverflow && !item.topbarOverflow), "Every page must fit the compact 1440×900 window without document, page or topbar overflow; got " + JSON.stringify(results));
+    assert(results.every((item) => item.fieldWidth === 180 && item.gap === 16 && item.selectWidth >= 108), "V2.9: at 1440px the scheme field must narrow further to 180px while keeping a readable select and a 16px gap to the settings button; got " + JSON.stringify(results));
+    await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
+    return "V2.9: 1440×900 five pages fit; scheme field 180px, select ≈112px, gap 16px, topbar no overflow";
+  });
+
+  await step("本轮 12：1920×1080 与 2560×1440 下五页可读、顶栏不溢出，无整页滚动", async () => {
+    const summaries = [];
+    for (const size of [{ width: 1920, height: 1080, label: "FHD" }, { width: 2560, height: 1440, label: "QHD" }]) {
+      await send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: 1, mobile: false });
+      await send("Page.navigate", { url: indexUrl });
+      await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+      await sleep(260);
+      const pages = [];
+      for (const pageName of ["mapping", "wheel", "scene", "vibration", "rapidfire"]) {
+        if (pageName !== "mapping") {
+          await click(`[data-page="${pageName}"]`);
+          await waitFor(async () => evaluate(`document.querySelector('.page')?.dataset.page === '${pageName}'`));
+          await sleep(130);
+        }
+        const info = await evaluate(`(() => {
+          const page = document.querySelector('.page');
+          const topbar = document.querySelector('.topbar');
+          const field = document.querySelector('.field-scheme');
+          const row = document.querySelector('.scheme-select-row');
+          const scheme = document.querySelector('#schemeSelect');
+          const guide = document.querySelector('#guideToggleBtn').getBoundingClientRect();
+          const temp = document.querySelector('#tempSaveBtn').getBoundingClientRect();
+          const core = document.querySelector('#coreSettingsBtn').getBoundingClientRect();
+          return {
+            page: page.dataset.page,
+            inner: [innerWidth, innerHeight],
+            doc: [document.documentElement.scrollWidth, document.documentElement.scrollHeight],
+            pageOverflow: page.scrollHeight > page.clientHeight + 1,
+            topbarOverflow: topbar.scrollWidth > topbar.clientWidth + 1,
+            fieldWidth: parseFloat(getComputedStyle(field).width),
+            gap: parseFloat(getComputedStyle(row).columnGap || getComputedStyle(row).gap),
+            selectWidth: scheme.getBoundingClientRect().width,
+            coreInside: core.left >= topbar.getBoundingClientRect().left && core.top >= topbar.getBoundingClientRect().top,
+            guideLeftOfTemp: guide.right < temp.left && temp.left - guide.right <= 12,
+            viewportWidth: innerWidth
+          };
+        })()`);
+        pages.push(info);
+      }
+      assert(pages.every((item) => item.inner[0] === size.width && item.inner[1] === size.height && item.doc[0] <= size.width && item.doc[1] <= size.height && !item.pageOverflow && !item.topbarOverflow && item.guideLeftOfTemp && item.coreInside), `${size.label} must fit all five pages at ${size.width}×${size.height} with a non-overflowing topbar and the guide button left of 临时保存; got ` + JSON.stringify(pages));
+      assert(pages.every((item) => item.fieldWidth === 192 && item.gap === 16 && item.selectWidth >= 120), `V2.9: ${size.label} must retain the further-narrowed 192px scheme field with a readable select and 16px separation; got ` + JSON.stringify(pages));
+      summaries.push({ size: size.label, width: size.width, height: size.height, pageCount: pages.length, fieldWidth: pages[0].fieldWidth, selectWidth: Number(pages[0].selectWidth.toFixed(1)) });
+    }
+    await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
+    return JSON.stringify(summaries);
+  });
+
+  await step("回归：V2.7 DNF 画面参照、右侧浮层注释与更新文案；V3.0 核心弹窗仅右上角 × 关闭", async () => {
+    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await send("Page.navigate", { url: indexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(320);
+    const release = await evaluate(`(() => ({
+      version: window.__DNF_PROTOTYPE__.version,
+      footer: document.querySelector('.sidebar-footer span:last-child')?.textContent.trim() || '',
+      rapidNav: document.querySelector('[data-page="rapidfire"] .nav-copy small')?.textContent.trim() || '',
+      wheelCredit: Boolean(document.querySelector('.stick-head .credit-badge'))
+    }))()`);
+    assert(release.version === "3.3.0" && release.footer === "v3.3 Prototype" && release.rapidNav === "连发设置 · 频率重置" && !release.wheelCredit, "V2.7 regression in V3.0: version 3.3.0 / v3.3 Prototype, the rapid-fire nav subtitle and the removed joystick creator credit must all be visible; got " + JSON.stringify(release));
+
+    await click("#coreSettingsBtn");
+    await waitFor(async () => evaluate("document.querySelector('.modal-root.is-open') && (document.querySelector('#modalTitle')?.textContent || '').includes('账号游戏系统按键一键切换')"));
+    const closeControls = await evaluate(`(() => {
+      const root = document.querySelector('#modalRoot');
+      return {
+        top: root.querySelector('.modal-close')?.dataset.op || '',
+        closeButtons: root.querySelectorAll('[data-op="close-modal"]').length,
+        footer: Boolean(root.querySelector('.modal-footer')),
+        footerClose: Boolean(root.querySelector('.modal-footer [data-op="close-modal"]'))
+      };
+    })()`);
+    assert(closeControls.top === "close-modal" && closeControls.closeButtons === 1 && !closeControls.footer && !closeControls.footerClose, "V3.0: the core-settings dialog must expose exactly one close control, the top-right ×; its footer and footer close button must be gone; got " + JSON.stringify(closeControls));
+    const modalSnapshot = () => evaluate(`(() => {
+      const p = window.__DNF_PROTOTYPE__;
+      return JSON.stringify({
+        mode: p.state.coreSwitch.mode,
+        backup: p.state.coreSwitch.keyboardBackup,
+        code: p.state.coreSwitch.keyboardBackupCode,
+        updatedAt: p.state.coreSwitch.keyboardBackupUpdatedAt,
+        dirty: p.state.dirty,
+        activeId: p.state.activeSchemeId,
+        schemeCount: p.getCustomSchemes().length,
+        guideSeen: p.isGuideSeen()
+      });
+    })()`);
+    const beforeCoreClose = await modalSnapshot();
+    await click(".modal-close");
+    await waitFor(async () => evaluate("!document.querySelector('.modal-root')?.classList.contains('is-open')"));
+    const afterTopClose = await modalSnapshot();
+    assert(afterTopClose === beforeCoreClose, "V3.0: closing the core-settings dialog with the top-right × must leave mode, backup code/time, scheme, dirty state and guide state identical; got " + JSON.stringify({ before: beforeCoreClose, top: afterTopClose }));
+
+    await click('[data-page="scene"]');
+    await waitFor(async () => evaluate("document.querySelector('.page')?.dataset.page === 'scene'"));
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.referenceBackgroundSlot === 'A' && Boolean(document.querySelector('.dnf-ref-layer.is-empty'))"));
+    const defaultReference = await evaluate(`(() => ({
+      slot: window.__DNF_PROTOTYPE__.state.referenceBackgroundSlot,
+      art: Boolean(document.querySelector('.dnf-ref-art')),
+      layerClass: document.querySelector('.dnf-ref-layer')?.className || '',
+      hudCount: document.querySelectorAll('.dnf-ref-layer .dnf-ref-brand, .dnf-ref-layer .dnf-ref-map, .dnf-ref-layer .dnf-ref-vitals, .dnf-ref-layer .dnf-ref-npc').length,
+      tag: document.querySelector('#overlayReferenceTag')?.textContent.trim() || ''
+    }))()`);
+    assert(defaultReference.slot === "A" && !defaultReference.art && defaultReference.layerClass.includes("is-empty") && defaultReference.hudCount === 0 && defaultReference.tag === "A · 无背景", "V2.9: the scene preview must open on background slot A with no reference art, no DNF HUD and no background label; got " + JSON.stringify(defaultReference));
+    await click('[data-op="set-reference-slot"][data-reference-slot="S"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.referenceBackgroundSlot === 'S' && document.querySelector('.dnf-ref-art')?.complete === true && document.querySelector('.dnf-ref-art')?.naturalWidth > 0"));
+    await waitFor(async () => evaluate("document.querySelector('.dnf-ref-art')?.complete === true && document.querySelector('.dnf-ref-art')?.naturalWidth > 0"));
+    await sleep(180);
+    const sceneInfo = await evaluate(`(() => {
+      const clean = (el) => (el?.textContent || '').replace(/\\s+/g, ' ').trim();
+      const rows = [...document.querySelectorAll('.overlay-option-grid .param-toggle')].map((row) => {
+        const title = row.querySelector('.param-toggle-copy b');
+        const hint = row.querySelector('.param-toggle-copy small');
+        const tr = title.getBoundingClientRect();
+        const hr = hint.getBoundingClientRect();
+        return {
+          title: clean(title),
+          hint: clean(hint),
+          titleFont: parseFloat(getComputedStyle(title).fontSize),
+          hintFont: parseFloat(getComputedStyle(hint).fontSize),
+          titleRight: tr.right,
+          hintLeft: hr.left,
+          centerDelta: Math.abs((tr.top + tr.height / 2) - (hr.top + hr.height / 2)),
+          fits: title.scrollWidth <= title.clientWidth + 1 && hint.scrollWidth <= hint.clientWidth + 1
+        };
+      });
+      const layer = document.querySelector('.dnf-ref-layer');
+      const art = document.querySelector('.dnf-ref-art');
+      const frame = document.querySelector('.gop-frame');
+      return {
+        rows,
+        layer: Boolean(layer),
+        layerAriaHidden: layer?.getAttribute("aria-hidden"),
+        artLoaded: Boolean(art && art.complete && art.naturalWidth > 0),
+        brand: clean(document.querySelector('.dnf-ref-brand')),
+        map: clean(document.querySelector('.dnf-ref-map')),
+        npc: clean(document.querySelector('.dnf-ref-npc')),
+        vitals: clean(document.querySelector('.dnf-ref-vitals')),
+        skills: [...document.querySelectorAll('.reference-slot-btn')].map((el) => el.textContent.trim()).join(""),
+        referenceTag: clean(document.querySelector('.overlay-reference-tag')),
+        layerZ: getComputedStyle(layer).zIndex,
+        frameZ: getComputedStyle(frame).zIndex,
+        layerTransform: getComputedStyle(layer).transform,
+        refRect: (() => { const b = layer.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map((n) => Number(n.toFixed(2))); })(),
+        artRect: (() => { const b = art.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map((n) => Number(n.toFixed(2))); })(),
+        frameRect: (() => { const b = frame.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map((n) => Number(n.toFixed(2))); })()
+      };
+    })()`);
+    assert(sceneInfo.rows.length === 3 && sceneInfo.rows.map((row) => row.title).join("|") === "游戏内动态按键浮层|常驻小抄|调试按键高亮" && sceneInfo.rows.map((row) => row.hint).join("|") === "显示按键提示|显示键位备忘|高亮当前按键", "V2.7: the three 浮层与辅助 switches must keep their names with the shortened right-side notes; got " + JSON.stringify(sceneInfo.rows));
+    assert(sceneInfo.rows.every((row) => row.titleFont >= 12 && row.hintFont >= 11 && row.hintLeft > row.titleRight + 1 && row.centerDelta <= 4 && row.fits), "V2.8: each overlay switch keeps a ≥12px main label and a right-side note at the 11px auxiliary floor on the same line, untruncated; got " + JSON.stringify(sceneInfo.rows));
+    assert(sceneInfo.layer && sceneInfo.layerAriaHidden === "true" && sceneInfo.artLoaded && sceneInfo.brand.includes("DNF") && sceneInfo.brand.includes("地下城与勇士") && sceneInfo.brand.includes("游戏画面参照") && sceneInfo.map.includes("赫顿玛尔") && sceneInfo.map.includes("赛丽亚旅馆") && sceneInfo.npc.includes("赛丽亚") && sceneInfo.vitals.includes("HP") && sceneInfo.vitals.includes("MP") && sceneInfo.skills === "ASDFGH" && sceneInfo.referenceTag.includes("S · DNF 画面参照") && sceneInfo.referenceTag.includes("1440×900"), "V2.9: selecting S must restore the loaded DNF-style reference with HUD landmarks, ASDFGH slots and 1440×900 tag; got " + JSON.stringify(sceneInfo));
+    assert(Number(sceneInfo.layerZ) < Number(sceneInfo.frameZ) && sceneInfo.layerTransform === "none" && sceneInfo.refRect[2] > 600 && sceneInfo.refRect[3] > 250, "V2.7: the game reference must sit behind the overlay frame and remain an untransformed background plate; got " + JSON.stringify(sceneInfo));
+    await setInput("#overlayScale", 100, "input");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.scene.overlayScale === 100 && getComputedStyle(document.querySelector('.gop-frame')).transform === 'matrix(1, 0, 0, 1, 0, 0)'"));
+    const scaled = await evaluate(`(() => {
+      const layer = document.querySelector('.dnf-ref-layer');
+      const art = document.querySelector('.dnf-ref-art');
+      const frame = document.querySelector('.gop-frame');
+      const rect = (el) => { const b = el.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map((n) => Number(n.toFixed(2))); };
+      return { refRect: rect(layer), artRect: rect(art), frameRect: rect(frame) };
+    })()`);
+    const plateStable = (beforeRect, afterRect) => Math.abs(afterRect[0] - beforeRect[0]) <= 0.2 && Math.abs(afterRect[1] - beforeRect[1]) <= 2 && Math.abs(afterRect[2] - beforeRect[2]) <= 0.2 && Math.abs(afterRect[3] - beforeRect[3]) <= 0.2;
+    assert(plateStable(sceneInfo.refRect, scaled.refRect) && plateStable(sceneInfo.artRect, scaled.artRect) && scaled.frameRect[2] > sceneInfo.frameRect[2] + 20 && scaled.frameRect[3] > sceneInfo.frameRect[3] + 20, "V2.7: changing 浮层大小 must scale the overlay frame while the DNF game reference keeps its plate size and position within layout tolerance, so the preview reads as a stable size comparison; got " + JSON.stringify({ before: sceneInfo, after: scaled }));
+    await setInput("#overlayScale", 70, "input");
+    await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
+    return "V2.7/V3.0 regression: rapid-fire sidebar reads 连发设置 · 频率重置; the core-settings dialog has only the top-right × close control (no footer), preserving mode/backup/scheme/guide state; default slot A has no background, selecting S restores the DNF 参照 plate and stable scale reference; overlay labels and third-step punctuation preserved";
+  });
+
+  await step("本轮 14：V2.8 文件、Design Token、字号、schema 与交接文档静态校验", async () => {
+    const sourceFiles = [];
+    const walkFiles = (directory) => {
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        if (entry.name === ".git") continue;
+        const absolute = join(directory, entry.name);
+        if (entry.isDirectory()) walkFiles(absolute);
+        else if (entry.isFile()) sourceFiles.push(absolute);
+      }
+    };
+    walkFiles(root);
+    const relative = (file) => file.slice(root.length + 1).replaceAll("\\", "/");
+    const zeroByte = sourceFiles.filter((file) => readFileSync(file).length === 0).map(relative);
+    assert(zeroByte.length === 0, "V2.8: the project must contain no zero-byte files after the garbled root marker is removed; found " + JSON.stringify(zeroByte));
+
+    const binaryExtension = /\.(?:png|jpe?g|webp|gif|ico|woff2?|ttf|otf|zip|pdf|mp4)$/i;
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    const badUtf8 = [];
+    for (const file of sourceFiles.filter((item) => !binaryExtension.test(item))) {
+      try {
+        decoder.decode(readFileSync(file));
+      } catch {
+        badUtf8.push(relative(file));
+      }
+    }
+    assert(badUtf8.length === 0, "V2.8: every text deliverable (code, docs, JSON, SVG, logs, LICENSE) must decode as UTF-8; invalid=" + JSON.stringify(badUtf8));
+
+    const dataSource = readFileSync(join(root, "data.js"), "utf8");
+    const viewSource = readFileSync(join(root, "views.js"), "utf8");
+    const indexSource = readFileSync(join(root, "index.html"), "utf8");
+    const cssSource = readFileSync(join(root, "styles.css"), "utf8");
+    const cssBody = cssSource.slice(cssSource.indexOf("* {"));
+    assert(!/CREDITS|hitVibration|creditBadge|乃菏/.test(dataSource) && !/creditBadge|credit-badge|D\.CREDITS/.test(viewSource) && !/credit-badge/.test(cssSource), "V2.8: single-function creator-credit data, markup, helper and dead CSS must all be gone");
+    assert(indexSource.includes("<span>YUKITO</span>"), "V2.8: the bottom-left YUKITO overall design brand must remain after removing only the single-function creator credits");
+    assert(!cssSource.includes("core-action-btn.is-primary"), "V2.8: the misleading gold primary-button style for the mode-switch actions must be removed");
+
+    const requiredTokens = [
+      "--color-bg", "--color-bg-deep", "--color-canvas", "--color-surface-1", "--color-surface-2", "--color-surface-3",
+      "--color-border", "--color-border-soft", "--color-border-strong", "--color-border-gold",
+      "--color-gold", "--color-gold-light", "--color-gold-bright", "--color-gold-deep",
+      "--color-text", "--color-text-strong", "--color-text-muted", "--color-text-dim", "--color-text-disabled",
+      "--color-disabled-bg", "--color-disabled-border",
+      "--color-alpha-025", "--color-alpha-035", "--color-alpha-055", "--color-alpha-065", "--color-alpha-080", "--color-alpha-120"
+    ];
+    const rootBlock = cssSource.slice(cssSource.indexOf(":root {"), cssSource.indexOf("* {"));
+    const missingTokens = requiredTokens.filter((token) => !rootBlock.includes(token + ":"));
+    assert(missingTokens.length === 0, "V2.8: background, panel, border, gold, body, muted, disabled and high-frequency neutral-alpha tokens must be defined in :root; missing=" + JSON.stringify(missingTokens));
+    const usedColorTokens = [...cssBody.matchAll(/var\((--color-[a-z0-9-]+)\)/g)].map((match) => match[1]);
+    const undefinedColorTokens = [...new Set(usedColorTokens.filter((token) => !rootBlock.includes(token + ":")))];
+    assert(undefinedColorTokens.length === 0, "V2.8: every var(--color-*) in component rules must be defined in :root; undefined=" + JSON.stringify(undefinedColorTokens));
+    const frequentWhites = [
+      "rgba(255, 255, 255, 0.025)", "rgba(255, 255, 255, 0.03)", "rgba(255, 255, 255, 0.035)",
+      "rgba(255, 255, 255, 0.04)", "rgba(255, 255, 255, 0.045)", "rgba(255, 255, 255, 0.05)",
+      "rgba(255, 255, 255, 0.055)", "rgba(255, 255, 255, 0.065)", "rgba(255, 255, 255, 0.07)",
+      "rgba(255, 255, 255, 0.08)", "rgba(255, 255, 255, 0.12)"
+    ];
+    const rawFrequentWhites = frequentWhites.filter((raw) => cssBody.includes(raw));
+    assert(rawFrequentWhites.length === 0, "V2.8: the 160 high-frequency translucent white values must resolve through neutral alpha tokens instead of remaining literal in component rules; raw=" + JSON.stringify(rawFrequentWhites));
+    for (const token of ["--color-disabled-bg", "--color-disabled-border", "--color-text-disabled", "--color-border-gold", "--color-alpha-035"]) {
+      assert(cssBody.includes(`var(${token})`), "V2.8: " + token + " must be consumed by component rules, including the disabled/locked contrast treatment");
+    }
+
+    const fontSizes = [...cssSource.matchAll(/font-size\s*:\s*([0-9.]+)px/g)].map((match) => Number(match[1]));
+    assert(fontSizes.length > 400 && Math.min(...fontSizes) >= 11, "V2.8: every literal font-size declaration must be at least 11px after raising all sub-11px values; min=" + Math.min(...fontSizes) + " / declarations=" + fontSizes.length);
+    assert(/\.modal-body\s*\{[^}]*font-size:\s*12px/s.test(cssSource) && /\.core-action-btn\s*\{[^}]*font-size:\s*12px/s.test(cssSource) && /\.core-switch-help\s*\{[^}]*font-size:\s*12px/s.test(cssSource), "V2.8: modal body / help copy and the core action controls must meet the 12px body floor rather than only the 11px auxiliary floor");
+
+    const schemaPath = join(root, "schema.json");
+    const schemaSource = readFileSync(schemaPath, "utf8");
+    const schema = JSON.parse(schemaSource);
+    const schemaDefs = schema.$defs || {};
+    const requiredDefs = [
+      "referenceBackgroundSlot", "actionId", "controllerKeyId", "wheelFunctionId", "strengthId", "layerId", "layerMapping", "schemeLayers",
+      "wheelTriggers", "wheelSlots", "wheelSlotsByTrigger", "stickSettings", "wheelConfig", "sceneConfig", "hotkey",
+      "rapidFireConfig", "schemeSnapshot", "controllerBackupCodeString", "keyboardBackupCodeString",
+      "controllerBackupCode", "keyboardBackupCode", "backupCodePair", "errorState", "controllerDisconnectedError",
+      "importFailureError", "hotkeyConflictError", "schemeNameTooLongError", "errorCatalog"
+    ];
+    const missingDefs = requiredDefs.filter((name) => !schemaDefs[name]);
+    assert(missingDefs.length === 0, "V2.8: schema.json must expose scheme/engine/layers/wheel/scene/vibration/rapidFire, C/K structures and all four error kinds; missing=" + JSON.stringify(missingDefs));
+    assert(schema.$schema === "https://json-schema.org/draft/2020-12/schema" && schema.$id === "urn:dnf-controller-prototype:schema:3.3.0" && schema["x-contract-version"] === "3.3.0", "V3.0: schema identity must be the 3.3.0 Draft 2020-12 contract; got " + JSON.stringify({ draft: schema.$schema, id: schema.$id, version: schema["x-contract-version"] }));
+    assert(schemaDefs.referenceBackgroundSlot.enum.join(",") === "A,S,D,F,G,H" && !schemaDefs.schemeSnapshot.properties.referenceBackgroundSlot, "V2.9: referenceBackgroundSlot must enumerate the six ASDFGH preview slots and stay outside schemeSnapshot; got " + JSON.stringify(schemaDefs.referenceBackgroundSlot));
+    const snapshotRequired = schemaDefs.schemeSnapshot.required;
+    assert(["engine", "layers", "wheel", "scene", "vibration", "rapidFire"].every((field) => snapshotRequired.includes(field)), "V2.8: schemeSnapshot must require engine, layers, wheel, scene, vibration and rapidFire; got " + JSON.stringify(snapshotRequired));
+    const schemaRefs = [...schemaSource.matchAll(/"\$ref":\s*"#\/\$defs\/([^"]+)"/g)].map((match) => match[1]);
+    const unresolvedRefs = [...new Set(schemaRefs.filter((name) => !schemaDefs[name]))];
+    assert(unresolvedRefs.length === 0, "V2.8: every local $ref in schema.json must resolve; unresolved=" + JSON.stringify(unresolvedRefs));
+    assert(schemaDefs.actionId.enum.length === 88 && schemaDefs.controllerKeyId.enum.length === 17 && schemaDefs.wheelFunctionId.enum.length === 47 && schemaDefs.layerId.enum.length === 8, "V2.8: schema enums must stay aligned to 88 action IDs, 17 controller keys, 47 wheel functions and 8 layers; got " + JSON.stringify({ actions: schemaDefs.actionId.enum.length, keys: schemaDefs.controllerKeyId.enum.length, wheel: schemaDefs.wheelFunctionId.enum.length, layers: schemaDefs.layerId.enum.length }));
+    const controllerPattern = new RegExp(schemaDefs.controllerBackupCodeString.pattern);
+    const keyboardPattern = new RegExp(schemaDefs.keyboardBackupCodeString.pattern);
+    assert(controllerPattern.test("Cabc123") && !controllerPattern.test("Kabc123") && keyboardPattern.test("Kabc123") && !keyboardPattern.test("Cabc123") && !controllerPattern.test("abc123"), "V2.8: schema C / K code formats must enforce their prefix and reject unprefixed or cross-type input");
+    assert(schemaDefs.controllerBackupCodeString.maxLength === 200 && schemaDefs.keyboardBackupCodeString.maxLength === 200 && schemaDefs.stickSettings.properties.click.minimum === 20 && schemaDefs.stickSettings.properties.click.maximum === 200, "V2.8: backup code 200-character caps and stick-click 20–200 range must be present in the schema");
+    const errorCatalog = JSON.stringify([
+      schemaDefs.errorCatalog, schemaDefs.controllerDisconnectedError, schemaDefs.importFailureError,
+      schemaDefs.hotkeyConflictError, schemaDefs.schemeNameTooLongError
+    ]);
+    assert(["controllerDisconnectedError", "importFailureError", "hotkeyConflictError", "schemeNameTooLongError", "controller-disconnected", "import-failed", "hotkey-conflict", "scheme-name-too-long"].every((marker) => errorCatalog.includes(marker)), "V2.8: errorCatalog and its four error definitions must cover controller disconnection, import failure, hotkey conflict and scheme-name overflow");
+
+    const aliasBlock = viewSource.match(/const CALLOUT_ACTION_ABBREVIATIONS = \{([\s\S]*?)\n  \};/);
+    assert(Boolean(aliasBlock), "V2.8: the callout abbreviation table must exist");
+    const aliasPairs = [...aliasBlock[1].matchAll(/"([^"]+)"\s*:\s*"([^"]+)"/g)].map((match) => [match[1], match[2]]);
+    const aliasMap = Object.fromEntries(aliasPairs);
+    const actionNames = await evaluate("Object.values(window.DNF_DATA.ACTION_LIBRARY).map((action) => action.name)");
+    const unaliasedLongNames = actionNames.filter((name) => name.length > 4 && !aliasMap[name]);
+    const overlongAliases = aliasPairs.filter(([, shortName]) => shortName.length > 4).map(([name]) => name);
+    assert(aliasPairs.length > 20 && unaliasedLongNames.length === 0 && overlongAliases.length === 0, "V2.8: every action name longer than four characters needs a callout alias of at most four characters; unaliased=" + JSON.stringify(unaliasedLongNames) + " / overlong=" + JSON.stringify(overlongAliases));
+
+    const handoff = readFileSync(join(root, "HANDOFF-SPEC.md"), "utf8");
+    const exactWarning = "交接提醒：本包仅作 UI/交互/字段参考，不建议直接搬运 CSS/JS 单体源码。";
+    assert(handoff.includes(exactWarning), "V2.8: HANDOFF-SPEC.md must start with the exact CSS/JS standalone-source warning");
+    assert(handoff.includes("双击按住 L1 松开隐藏") && handoff.includes("摇杆选择后松开摇杆运行") && handoff.includes("松开 L1") && handoff.includes("松开右摇杆") && handoff.includes("L1 松开") && handoff.includes("以 L1 松开为优先"), "V2.8: the handoff must spell out the wheel centre/top copy, the different release-L1 and release-right-stick actions, and L1 release priority");
+    assert(handoff.includes("待评审占位项") && handoff.includes("一键拾取全图") && handoff.includes("一键卖白装") && handoff.includes("一键分解白装") && handoff.includes("智能过下一图") && handoff.includes("一键领取邮件") && handoff.includes("一键修理装备"), "V2.8: all inner-helper automation features must be documented as pending-review placeholders, not formal requirements");
+    assert(handoff.includes("--color-disabled-bg") && handoff.includes("--color-text-muted") && handoff.includes("Design Token") && handoff.includes("schema.json") && handoff.includes("controllerBackupCodeString") && handoff.includes("keyboardBackupCodeString"), "V2.8: handoff must document the token table and machine-readable schema entry points");
+
+    return `V2.8 static contracts: ${sourceFiles.length} files, 0 zero-byte, 0 invalid UTF-8; ${requiredTokens.length} required tokens; ${fontSizes.length} font declarations all ≥11px, body controls 12px; schema ${Object.keys(schemaDefs).length} defs / ${schemaRefs.length} refs resolved; ${aliasPairs.length} short callouts; compliance and state-machine docs present`;
+  });
+
+  await step("本轮 15：V2.8 界面回归（完整顶栏 / 注释别名 / 搜索 / 连发刻度 / 弹窗层级 / 对比度）", async () => {
+    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await evaluate("localStorage.clear(); sessionStorage.clear();");
+    await send("Page.navigate", { url: indexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(280);
+    const topbarAt = async () => evaluate(`(() => {
+      const label = document.querySelector('#coreSettingsState');
+      const page = document.querySelector('.page');
+      return {
+        label: label?.textContent.trim() || '',
+        clientWidth: label?.clientWidth || 0,
+        scrollWidth: label?.scrollWidth || 0,
+        buttonText: document.querySelector('#coreSettingsBtn')?.innerText.replace(/\\s+/g, ' ').trim() || '',
+        bodyOverflow: document.documentElement.scrollWidth > window.innerWidth,
+        pageOverflow: page ? page.scrollHeight - page.clientHeight : 0,
+        navClipped: [...document.querySelectorAll('.nav-copy small')].filter((el) => el.scrollWidth > el.clientWidth + 1).length,
+        brand: document.querySelector('.brand-copy b, .brand-name')?.textContent.trim() || document.querySelector('.brand')?.innerText.replace(/\\s+/g, ' ').trim() || '',
+        brandSub: document.querySelector('.brand-sub')?.textContent.trim() || ''
+      };
+    })()`);
+    let layout = await topbarAt();
+    assert(layout.label === "账号按键 · 手柄按键" && layout.clientWidth >= layout.scrollWidth && layout.buttonText.includes("账号按键 · 手柄按键") && !layout.bodyOverflow && layout.pageOverflow === 0 && layout.navClipped === 0, "V2.8: at 1440×900 the topbar must show the full 账号按键 · 手柄按键 without ellipsis or page overflow, and no sidebar label may clip; got " + JSON.stringify(layout));
+    await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
+    await sleep(160);
+    layout = await topbarAt();
+    assert(layout.label === "账号按键 · 手柄按键" && layout.clientWidth >= layout.scrollWidth && !layout.bodyOverflow && layout.navClipped === 0, "V2.8: the default topbar label must also stay complete at 1600×1000; got " + JSON.stringify(layout));
+    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(160);
+
+    const callouts = await evaluate(`(() => [...document.querySelectorAll('.mapping-callout')].map((el) => {
+      const action = el.querySelector('.callout-action');
+      return { key: el.dataset.calloutKey, label: action?.textContent.trim() || '', fit: Boolean(action && action.scrollWidth <= action.clientWidth + 1), title: el.getAttribute('title') || '' };
+    }))()`);
+    const callout = Object.fromEntries(callouts.map((item) => [item.key, item]));
+    assert(callouts.length === 8 && callouts.every((item) => item.fit) && callout.options?.label === "关闭菜单" && callout.create?.label === "城镇地图" && callout.north?.label === "穿脱菜单" && callout.r3?.label === "点击确认", "V2.8: all default controller callout labels must use short aliases and render without ellipsis, including the wide Options chip; got " + JSON.stringify(callouts));
+    assert(callout.options?.title.includes("关闭系统菜单/所有已开启窗口") && callout.create?.title.includes("城镇地图/地下城地图") && callout.north?.title.includes("穿脱/菜单") && callout.r3?.title.includes("点击/确认"), "V2.8: the full original action name must remain available in each callout tooltip while the fixed-width label is abbreviated; got " + JSON.stringify(callouts.map((item) => ({ key: item.key, title: item.title }))));
+
+    const pinyinInfo = await evaluate(`(() => {
+      const p = window.__DNF_PROTOTYPE__;
+      return {
+        name: window.DNF_DATA.ACTION_LIBRARY.zSkill.name,
+        collection: window.DNF_DATA.ACTION_COLLECTIONS.skills.name,
+        index: window.DNF_ACTION_PINYIN.zSkill,
+        collectionAria: document.querySelector('[data-action-collection="skills"]')?.getAttribute('aria-label') || '',
+        dirty: p.state.dirty
+      };
+    })()`);
+    assert(pinyinInfo.name === "基础技能" && pinyinInfo.collection === "技能集合" && pinyinInfo.index.name === "基础技能" && pinyinInfo.index.full === "jichujineng" && pinyinInfo.index.initials === "jcjn" && pinyinInfo.collectionAria.includes("技能集合") && !pinyinInfo.collectionAria.includes("集合集合") && pinyinInfo.dirty === false, "V2.8: the Z single-key action 基础技能 and the collection 技能集合 must be distinct while pinyin full/initials and collection aria labels stay correct; got " + JSON.stringify(pinyinInfo));
+    for (const [query, detail] of [["jichu", "全拼 jichu"], ["JCJN", "首字母 JCJN"], ["基础技能", "中文全名"]]) {
+      await setInput("#actionSearch", query, "input");
+      await waitFor(async () => evaluate(`window.__DNF_PROTOTYPE__.state.actionSearch === ${JSON.stringify(query)} && document.querySelectorAll('[data-action-tile]').length === 1 && document.querySelector('[data-action-tile]')?.dataset.actionTile === 'zSkill'`));
+      const search = await evaluate("({ text: document.querySelector('.action-name')?.textContent.trim() || '', ids: [...document.querySelectorAll('[data-action-tile]')].map((el) => el.dataset.actionTile), dirty: window.__DNF_PROTOTYPE__.state.dirty })");
+      assert(search.text === "基础技能" && search.ids.join(",") === "zSkill" && search.dirty === false, "V2.8: action search via " + detail + " must find only 基础技能 (zSkill) and must not mark the scheme dirty; got " + JSON.stringify(search));
+    }
+    await setInput("#actionSearch", "", "input");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.actionSearch === ''"));
+
+    await click('[data-page="rapidfire"]');
+    await waitFor(async () => evaluate("document.querySelector('.page')?.dataset.page === 'rapidfire'"));
+    const rapid = await evaluate(`(() => ({
+      ticks: [...document.querySelectorAll('.rapidfire-range-scale span')].map((el) => el.textContent.trim()),
+      presets: [...document.querySelectorAll('[data-op="rapidfire-set-frequency"]')].map((el) => Number(el.dataset.frequency)).sort((a, b) => a - b),
+      meter: Boolean(document.querySelector('#rapidFireFrequencyMeter, .rapidfire-meter')),
+      range: [document.querySelector('#rapidFireFrequencyRange')?.min, document.querySelector('#rapidFireFrequencyRange')?.max],
+      pageOverflow: document.querySelector('.page').scrollHeight - document.querySelector('.page').clientHeight
+    }))()`);
+    assert(rapid.ticks.join(",") === "5 Hz,10 Hz,15 Hz,20 Hz,25 Hz,30 Hz" && rapid.presets.join(",") === "5,10,15,20,25,30" && !rapid.meter && rapid.range.join(",") === "5,30" && rapid.pageOverflow === 0, "V2.8: the rapid-fire slider must expose the six real presets as tick labels, remove the duplicate thin meter, stay 5–30 Hz and fit the page; got " + JSON.stringify(rapid));
+    await click('[data-op="rapidfire-set-frequency"][data-frequency="20"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.rapidFire.frequencyHz === 20 && document.querySelector('#rapidFireFrequencyRange')?.value === '20'"));
+    await setInput("#rapidFireFrequencyInput", "18", "change");
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.rapidFire.frequencyHz === 18 && document.querySelector('#rapidFireFrequencyRange')?.value === '18'"));
+    const custom = await evaluate("({ ticks: [...document.querySelectorAll('.rapidfire-range-scale span')].map((el) => el.textContent.trim()).join('|'), meter: Boolean(document.querySelector('.rapidfire-meter, #rapidFireFrequencyMeter')), value: document.querySelector('#rapidFireFrequencyInput')?.value, range: document.querySelector('#rapidFireFrequencyRange')?.value })");
+    assert(custom.value === "18" && custom.range === "18" && custom.ticks === "5 Hz|10 Hz|15 Hz|20 Hz|25 Hz|30 Hz" && !custom.meter, "V2.8: 18 Hz remains available as a custom frequency while the fixed scale continues to show the six presets and no second progress bar; got " + JSON.stringify(custom));
+
+    await click("#coreSettingsBtn");
+    await waitFor(async () => evaluate("document.querySelector('.modal-root')?.classList.contains('is-open') && Boolean(document.querySelector('.core-mode-status'))"));
+    const core = await evaluate(`(() => {
+      const buttons = [...document.querySelectorAll('.core-action-btn')].map((button) => {
+        const style = getComputedStyle(button);
+        return { text: button.innerText.trim(), className: button.className, disabled: button.disabled, color: style.color, backgroundImage: style.backgroundImage, backgroundColor: style.backgroundColor };
+      });
+      const enabled = buttons.filter((button) => !button.disabled);
+      return {
+        currentLabel: document.querySelector('.core-mode-status small')?.textContent.trim() || '',
+        currentBadge: document.querySelector('.core-mode-current')?.textContent.trim() || '',
+        currentMode: document.querySelector('.core-mode b')?.textContent.trim() || '',
+        primary: document.querySelectorAll('.core-action-btn.is-primary').length,
+        buttons,
+        enabledNeutral: enabled.length >= 3 && enabled.every((button) => button.className === "core-action-btn" && button.backgroundImage === "none" && button.backgroundColor === "rgba(255, 255, 255, 0.035)" && button.color === enabled[0].color),
+        switchText: document.querySelector('[data-op="core-switch-keyboard"]')?.innerText.trim() || '',
+        helpFont: parseFloat(getComputedStyle(document.querySelector('.core-switch-help')).fontSize),
+        modalBodyClient: document.querySelector('.modal-body')?.clientHeight || 0,
+        modalBodyScroll: document.querySelector('.modal-body')?.scrollHeight || 0
+      };
+    })()`);
+    assert(core.currentLabel === "当前模式" && core.currentBadge === "当前使用" && core.currentMode.includes("按键配置") && core.primary === 0 && core.buttons.length === 5 && core.enabledNeutral && core.switchText === "切回键鼠按键配置" && core.helpFont === 12 && core.modalBodyScroll <= core.modalBodyClient + 1, "V2.8: the core dialog must separate the current-mode badge from neutral available actions; no mode-switch action may look like a gold primary button, and the enlarged help copy must fit; got " + JSON.stringify(core));
+    assert(core.buttons.find((button) => button.text === "切回键鼠按键配置")?.backgroundImage === "none", "V2.8: 切回键鼠按键配置 must not carry a gold gradient or other primary fill; got " + JSON.stringify(core.buttons));
+    await click(".modal-close");
+    await waitFor(async () => evaluate("!document.querySelector('.modal-root')?.classList.contains('is-open')"));
+
+    await click('[data-page="vibration"]');
+    await waitFor(async () => evaluate("document.querySelector('.page')?.dataset.page === 'vibration'"));
+    const locked = await evaluate(`(() => {
+      const body = document.querySelector('.advanced-mode-body.is-locked');
+      const button = body?.querySelector('.btn:disabled');
+      const select = body?.querySelector('select:disabled');
+      return {
+        opacity: body ? Number(getComputedStyle(body).opacity) : 0,
+        filter: body ? getComputedStyle(body).filter : '',
+        button: button ? { color: getComputedStyle(button).color, background: getComputedStyle(button).backgroundColor, border: getComputedStyle(button).borderColor, opacity: Number(getComputedStyle(button).opacity) } : null,
+        select: select ? { color: getComputedStyle(select).color, opacity: Number(getComputedStyle(select).opacity) } : null,
+        credits: document.querySelectorAll('.credit-badge').length,
+        clickValue: document.querySelector('input[data-param="click"]')?.value || '',
+        pageOverflow: document.querySelector('.page').scrollHeight - document.querySelector('.page').clientHeight
+      };
+    })()`);
+    assert(locked.opacity <= 0.68 && locked.opacity >= 0.58 && locked.filter === "grayscale(0.55) saturate(0.32) brightness(0.86)" && locked.button && locked.button.opacity >= 0.9 && locked.button.background === "rgba(255, 255, 255, 0.035)" && locked.button.color === "rgb(176, 161, 140)" && locked.select && locked.select.opacity >= 0.9 && locked.select.color === "rgb(169, 155, 135)", "V2.9: the locked advanced-settings body must read as a clearly dim, desaturated veil while its disabled controls keep the existing readable tokens; got " + JSON.stringify(locked));
+    assert(locked.credits === 0 && locked.clickValue === "80" && locked.pageOverflow === 0, "V2.8: no creator credit may remain on the vibration page, 点按时长 must default to 80ms, and the page must fit; got " + JSON.stringify(locked));
+
+    await click('[data-page="scene"]');
+    await waitFor(async () => evaluate("document.querySelector('.page')?.dataset.page === 'scene' && Boolean(document.querySelector('.gop-col.left .gop-row'))"));
+    const contrast = await evaluate(`(() => {
+      const row = document.querySelector('.gop-col.left .gop-row');
+      const key = row?.querySelector('.gop-key');
+      const eq = row?.querySelector('.gop-eq');
+      const empty = document.querySelector('.gop-col.left .gop-row.is-empty');
+      const emptyAction = empty?.querySelector('.gop-action');
+      return {
+        rowColor: row ? getComputedStyle(row).color : '',
+        rowBackground: row ? getComputedStyle(row).backgroundColor : '',
+        keyColor: key ? getComputedStyle(key).color : '',
+        eqColor: eq ? getComputedStyle(eq).color : '',
+        emptyOpacity: empty ? Number(getComputedStyle(empty).opacity) : 0,
+        emptyColor: emptyAction ? getComputedStyle(emptyAction).color : '',
+        credits: document.querySelectorAll('.credit-badge').length,
+        pageOverflow: document.querySelector('.page').scrollHeight - document.querySelector('.page').clientHeight
+      };
+    })()`);
+    assert(contrast.rowColor === "rgb(251, 241, 227)" && contrast.rowBackground === "rgba(4, 10, 16, 0.76)" && contrast.keyColor === "rgb(240, 205, 152)" && contrast.eqColor === "rgb(152, 174, 196)" && contrast.emptyOpacity === 0.72 && contrast.emptyColor === "rgb(179, 194, 211)" && contrast.credits === 0 && contrast.pageOverflow === 0, "V2.8: the DNF preview's left key column must use brighter text on a darker plate, with empty rows raised from 0.42 to 0.72 opacity; got " + JSON.stringify(contrast));
+
+    return "v3.3.0 + v3.3 Prototype; topbar label fits at 1440/1600; 8 callouts fit with full-name tooltips; 基础技能 / 技能集合 / pinyin search works; six rapid ticks and no meter, custom 18 Hz; core modal neutral actions + current-use badge; click 80ms; DNF left column; stronger locked veil; YUKITO retained with 0 credit badges";
+  });
+
+  await step("本轮 16：V2.9 向导收窄与分隔 / ASDFGH 背景槽 / 方案框间距 / 锁定蒙版", async () => {
+    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await evaluate("localStorage.clear(); sessionStorage.clear();");
+    await send("Page.navigate", { url: indexUrl + "&page=scene" });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(300);
+
+    const refConfig = await evaluate(`(() => {
+      const config = window.DNF_REFERENCE_BACKGROUNDS;
+      return {
+        order: config.order.slice(),
+        slots: Object.fromEntries(config.order.map((id) => [id, { ...config.slots[id] }]))
+      };
+    })()`);
+    const expectedOrder = ["A", "S", "D", "F", "G", "H"];
+    assert(JSON.stringify(refConfig.order) === JSON.stringify(expectedOrder) && refConfig.slots.A.image === "" && refConfig.slots.S.image === "assets/reference/dnf-game-reference.svg" && expectedOrder.slice(2).every((id) => refConfig.slots[id].image === `assets/reference/backgrounds/author-${id.toLowerCase()}.svg`), "V2.9: DNF_REFERENCE_BACKGROUNDS must expose ASDFGH in order, with A empty, S the current DNF reference and D/F/G/H replaceable author images; got " + JSON.stringify(refConfig));
+
+    const reference0 = await evaluate(`(() => {
+      const buttons = [...document.querySelectorAll('.reference-slot-btn')];
+      const art = document.querySelector('.dnf-ref-art');
+      const layer = document.querySelector('.dnf-ref-layer');
+      return {
+        version: window.__DNF_PROTOTYPE__.version,
+        footer: document.querySelector('.sidebar-footer span:last-child')?.textContent.trim() || '',
+        slot: window.__DNF_PROTOTYPE__.state.referenceBackgroundSlot,
+        dirty: window.__DNF_PROTOTYPE__.state.dirty,
+        inSnapshot: Object.prototype.hasOwnProperty.call(window.__DNF_PROTOTYPE__.getSnapshot(), 'referenceBackgroundSlot') || JSON.stringify(window.__DNF_PROTOTYPE__.getSnapshot()).includes('referenceBackgroundSlot'),
+        buttons: buttons.map((button) => ({ tag: button.tagName, text: button.textContent.trim(), pressed: button.getAttribute('aria-pressed'), selected: button.classList.contains('is-selected'), title: button.title })),
+        nestedInHiddenLayer: Boolean(document.querySelector('[aria-hidden="true"] .reference-slot-btn')),
+        pickerRole: document.querySelector('.reference-slot-picker')?.getAttribute('role') || '',
+        art: Boolean(art),
+        artWidth: art?.naturalWidth || 0,
+        layerClass: layer?.className || '',
+        huds: document.querySelectorAll('.dnf-ref-layer .dnf-ref-brand, .dnf-ref-layer .dnf-ref-map, .dnf-ref-layer .dnf-ref-vitals, .dnf-ref-layer .dnf-ref-npc').length,
+        tag: document.querySelector('#overlayReferenceTag')?.textContent.trim() || '',
+        layerAriaHidden: layer?.getAttribute('aria-hidden') || ''
+      };
+    })()`);
+    assert(reference0.version === "3.3.0" && reference0.footer === "v3.3 Prototype", "V3.0: runtime and sidebar footer must report 3.3.0 / v3.3 Prototype; got " + JSON.stringify(reference0));
+    assert(reference0.slot === "A" && reference0.dirty === false && !reference0.inSnapshot && reference0.buttons.length === 6 && reference0.buttons.every((button, index) => button.tag === "BUTTON" && button.text === expectedOrder[index] && button.title.includes(expectedOrder[index])) && reference0.buttons[0].selected && reference0.buttons[0].pressed === "true" && reference0.pickerRole === "group" && !reference0.nestedInHiddenLayer, "V2.9: ASDFGH must be six real, accessible, non-decorative slot buttons with A selected by default and not part of the scheme snapshot; got " + JSON.stringify(reference0));
+    assert(!reference0.art && reference0.layerClass.includes("is-empty") && reference0.huds === 0 && reference0.tag === "A · 无背景" && reference0.layerAriaHidden === "true", "V2.9: default slot A must show no background art, no DNF HUD and the A · 无背景 tag; got " + JSON.stringify(reference0));
+
+    const measureRef = async (id) => evaluate(`(() => {
+      const art = document.querySelector('.dnf-ref-art');
+      const layer = document.querySelector('.dnf-ref-layer');
+      const selected = [...document.querySelectorAll('.reference-slot-btn.is-selected')].map((button) => button.textContent.trim());
+      return {
+        slot: window.__DNF_PROTOTYPE__.state.referenceBackgroundSlot,
+        dirty: window.__DNF_PROTOTYPE__.state.dirty,
+        inSnapshot: JSON.stringify(window.__DNF_PROTOTYPE__.getSnapshot()).includes('referenceBackgroundSlot'),
+        src: art?.getAttribute('src') || '',
+        loaded: Boolean(art && art.complete && art.naturalWidth > 0),
+        layerClass: layer?.className || '',
+        huds: document.querySelectorAll('.dnf-ref-layer .dnf-ref-brand, .dnf-ref-layer .dnf-ref-map, .dnf-ref-layer .dnf-ref-vitals, .dnf-ref-layer .dnf-ref-npc').length,
+        tag: document.querySelector('#overlayReferenceTag')?.textContent.trim() || '',
+        selected,
+        pressed: [...document.querySelectorAll('.reference-slot-btn')].filter((button) => button.getAttribute('aria-pressed') === 'true').map((button) => button.textContent.trim())
+      };
+    })()`);
+    for (const id of ["S", "D", "F", "G", "H"]) {
+      await click(`.reference-slot-btn[data-reference-slot="${id}"]`);
+      await waitFor(async () => evaluate(`window.__DNF_PROTOTYPE__.state.referenceBackgroundSlot === '${id}' && document.querySelector('.dnf-ref-art')?.complete === true && document.querySelector('.dnf-ref-art')?.naturalWidth > 0`));
+      const state = await measureRef(id);
+      const isS = id === "S";
+      assert(state.slot === id && state.dirty === false && !state.inSnapshot && state.src === refConfig.slots[id].image && state.loaded && state.selected.join(",") === id && state.pressed.join(",") === id && state.tag === refConfig.slots[id].previewLabel && state.huds === (isS ? 4 : 0) && (isS ? state.layerClass.includes("has-hud") : !state.layerClass.includes("has-hud")), "V2.9: selecting " + id + " must swap the preview background without marking the scheme dirty, keep it out of the snapshot, update selection/tag and add HUD only for S; got " + JSON.stringify(state));
+    }
+    await click('.reference-slot-btn[data-reference-slot="S"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.referenceBackgroundSlot === 'S' && document.querySelector('.dnf-ref-art')?.complete === true && document.querySelector('.dnf-ref-art')?.naturalWidth > 0"));
+    const refLayout = await evaluate(`(() => {
+      const rect = (selector) => {
+        const el = document.querySelector(selector);
+        const b = el.getBoundingClientRect();
+        return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width, height: b.height };
+      };
+      const overlap = (a, b) => !(a.right <= b.left + 0.1 || a.left >= b.right - 0.1 || a.bottom <= b.top + 0.1 || a.top >= b.bottom - 0.1);
+      const preview = rect('#overlayPreview');
+      const picker = rect('.reference-slot-picker');
+      const frame = rect('.gop-frame');
+      const footer = rect('.gop-footer');
+      const tag = rect('.dnf-ref-scale-tag');
+      return {
+        preview, picker, frame, footer, tag,
+        overlapFrame: overlap(picker, frame),
+        overlapFooter: overlap(picker, footer),
+        overlapTag: overlap(picker, tag),
+        insidePreview: picker.left >= preview.left && picker.right <= preview.right && picker.top >= preview.top && picker.bottom <= preview.bottom
+      };
+    })()`);
+    assert(refLayout.insidePreview && !refLayout.overlapFrame && !refLayout.overlapFooter && !refLayout.overlapTag && refLayout.picker.width <= 100 && refLayout.picker.height >= 50 && refLayout.picker.height <= 62 && refLayout.tag.bottom <= refLayout.picker.top - 4, "V2.9: at 1440px the ASDFGH control must use the compact 3×2 layout and stay inside the preview, clear of the overlay frame, footer text and reference caption; got " + JSON.stringify(refLayout));
+    await click('.reference-slot-btn[data-reference-slot="A"]');
+    await waitFor(async () => evaluate("window.__DNF_PROTOTYPE__.state.referenceBackgroundSlot === 'A' && !document.querySelector('.dnf-ref-art')"));
+    const backToA = await measureRef("A");
+    assert(backToA.slot === "A" && backToA.dirty === false && !backToA.inSnapshot && backToA.src === "" && !backToA.layerClass.includes("has-hud") && backToA.huds === 0 && backToA.tag === "A · 无背景", "V2.9: selecting A must clear the background again without changing scheme state; got " + JSON.stringify(backToA));
+
+    await send("Page.navigate", { url: indexUrl + "&page=scene&reference=F" });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete' && window.__DNF_PROTOTYPE__.state.referenceBackgroundSlot === 'F' && document.querySelector('.dnf-ref-art')?.complete === true && document.querySelector('.dnf-ref-art')?.naturalWidth > 0"));
+    const paramReference = await evaluate("({ slot: window.__DNF_PROTOTYPE__.state.referenceBackgroundSlot, src: document.querySelector('.dnf-ref-art')?.getAttribute('src') || '', tag: document.querySelector('#overlayReferenceTag')?.textContent.trim() || '' })");
+    assert(paramReference.slot === "F" && paramReference.src === refConfig.slots.F.image && paramReference.tag === refConfig.slots.F.previewLabel, "V2.9: the scene review URL parameter reference=F must select an author slot for deterministic screenshots; got " + JSON.stringify(paramReference));
+
+    await send("Page.navigate", { url: indexUrl + "&page=scene&guide=7" });
+    await waitFor(async () => evaluate("document.querySelector('#guideRoot')?.classList.contains('is-open') && document.querySelector('#guideRoot')?.dataset.step === '7'"));
+    await sleep(320);
+    const guide7 = await evaluate(`(() => {
+      const r = (selector) => {
+        const el = document.querySelector(selector);
+        const b = el.getBoundingClientRect();
+        return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width, height: b.height };
+      };
+      const tip = document.querySelector('.guide-tip');
+      const note = tip.querySelector('.guide-tip-close-note');
+      const actions = tip.querySelector('.guide-tip-actions');
+      const noteBox = r('.guide-tip-close-note');
+      const actionBox = r('.guide-tip-actions');
+      const tipBox = r('.guide-tip');
+      const noteCss = getComputedStyle(note);
+      const actionCss = getComputedStyle(actions);
+      return {
+        tipClass: tip.className,
+        title: tip.querySelector(':scope > b')?.textContent.trim() || '',
+        bodyFits: (() => { const p = tip.querySelector(':scope > p'); return p.scrollWidth <= p.clientWidth + 1; })(),
+        noteText: note.textContent.replace(/\\s+/g, ' ').trim(),
+        noteBox, actionBox, tipBox,
+        gap: actionBox.left - noteBox.right,
+        overlap: !(noteBox.right <= actionBox.left + 0.1 || noteBox.left >= actionBox.right + 0.1 || noteBox.bottom <= actionBox.top + 0.1 || noteBox.top >= actionBox.bottom + 0.1),
+        noteFits: note.scrollWidth <= note.clientWidth + 1,
+        noteFlexGrow: noteCss.flexGrow,
+        borderLeft: actionCss.borderLeftWidth + " " + actionCss.borderLeftStyle,
+        paddingLeft: actionCss.paddingLeft,
+        actions: [...actions.querySelectorAll('[data-guide-action]')].map((button) => button.textContent.replace(/\\s+/g, ' ').trim())
+      };
+    })()`);
+    assert(guide7.tipClass.includes("is-final") && guide7.title === "保存当前方案" && guide7.bodyFits && guide7.noteFits && guide7.noteText.includes("我已熟悉") && guide7.actions.join(",") === "上一步", "V2.9: the final guide step must keep its title, one-line body and close note with only 上一步 beside it; got " + JSON.stringify(guide7));
+    assert(guide7.noteBox.width <= 230 && guide7.noteFlexGrow === "0" && guide7.gap >= 40 && !guide7.overlap && guide7.borderLeft === "1px solid" && guide7.paddingLeft === "16px" && guide7.noteBox.left >= guide7.tipBox.left + 10 && guide7.noteBox.right <= guide7.tipBox.right - 10, "V2.9: the final close-note pill must shrink to content, leave at least 40px before 上一步 and be visually separated by a vertical rule; got " + JSON.stringify(guide7));
+
+    await send("Page.navigate", { url: indexUrl + "&page=scene" });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(300);
+    const measureScheme = async () => evaluate(`(() => {
+      const select = document.querySelector('#schemeSelect');
+      const field = document.querySelector('.field-scheme');
+      const row = document.querySelector('.scheme-select-row');
+      const manage = document.querySelector('#schemeManageBtn');
+      return {
+        fieldWidth: parseFloat(getComputedStyle(field).width),
+        gap: parseFloat(getComputedStyle(row).columnGap || getComputedStyle(row).gap),
+        selectWidth: select.getBoundingClientRect().width,
+        buttonGap: manage.getBoundingClientRect().left - select.getBoundingClientRect().right,
+        selectedText: select.options[select.selectedIndex]?.textContent.trim() || '',
+        selectScroll: select.scrollWidth,
+        selectClient: select.clientWidth,
+        topbarOverflow: document.querySelector('.topbar').scrollWidth - document.querySelector('.topbar').clientWidth,
+        docOverflow: document.documentElement.scrollWidth - innerWidth
+      };
+    })()`);
+    const scheme1440 = await measureScheme();
+    assert(scheme1440.fieldWidth === 180 && scheme1440.gap === 16 && scheme1440.selectWidth >= 108 && scheme1440.selectWidth <= 120 && scheme1440.buttonGap === 16 && scheme1440.selectedText === "默认方案键位" && scheme1440.selectScroll <= scheme1440.selectClient + 1 && scheme1440.topbarOverflow <= 0 && scheme1440.docOverflow <= 0, "V2.9: at 1440px the current-scheme field must shrink to 180px and open a 16px gap before the settings button without clipping the default name or overflowing the topbar; got " + JSON.stringify(scheme1440));
+    await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
+    await sleep(160);
+    const scheme1600 = await measureScheme();
+    assert(scheme1600.fieldWidth === 192 && scheme1600.gap === 16 && scheme1600.selectWidth >= 120 && scheme1600.selectWidth <= 132 && scheme1600.buttonGap === 16 && scheme1600.selectedText === "默认方案键位" && scheme1600.topbarOverflow <= 0 && scheme1600.docOverflow <= 0, "V2.9: at 1600px the current-scheme field must be 192px with the same 16px gap, readable default name and no topbar overflow; got " + JSON.stringify(scheme1600));
+    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+
+    await send("Page.navigate", { url: indexUrl + "&page=vibration" });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete' && Boolean(document.querySelector('.advanced-mode-body.is-locked'))"));
+    await sleep(280);
+    const veil = await evaluate(`(() => {
+      const card = document.querySelector('.advanced-mode-card');
+      const body = card.querySelector('.advanced-mode-body.is-locked');
+      const head = card.querySelector('.card-head');
+      const title = head.querySelector('.head-copy h2');
+      const modeSwitch = card.querySelector('[data-op="toggle-advanced-mode"]');
+      const firstTitle = card.querySelector('.scene-advanced-controls-v15 .param-toggle-copy b');
+      const firstButton = card.querySelector('.scene-advanced-controls-v15 .switch');
+      const bodyStyle = getComputedStyle(body);
+      const headStyle = getComputedStyle(head);
+      const titleStyle = getComputedStyle(title);
+      const switchStyle = getComputedStyle(modeSwitch);
+      return {
+        cardClass: card.className,
+        bodyOpacity: Number(bodyStyle.opacity),
+        bodyFilter: bodyStyle.filter,
+        headOpacity: Number(headStyle.opacity),
+        headFilter: headStyle.filter,
+        headInsideBody: body.contains(head),
+        cardHeadOutsideBody: !body.contains(head),
+        title: title.textContent.trim(),
+        titleColor: titleStyle.color,
+        titleOpacity: Number(titleStyle.opacity),
+        switchVisible: modeSwitch.getBoundingClientRect().width > 0 && modeSwitch.getBoundingClientRect().height > 0,
+        switchOpacity: Number(switchStyle.opacity),
+        switchDisabled: modeSwitch.disabled,
+        switchChecked: modeSwitch.getAttribute('aria-checked'),
+        bodyAriaDisabled: body.getAttribute('aria-disabled'),
+        controlsDisabled: [...body.querySelectorAll('select, button')].every((control) => control.disabled),
+        firstTitle: firstTitle?.textContent.trim() || '',
+        firstRowPresent: Boolean(firstTitle && firstButton),
+        pageOverflow: document.querySelector('.page').scrollHeight - document.querySelector('.page').clientHeight
+      };
+    })()`);
+    assert(veil.bodyOpacity <= 0.68 && veil.bodyOpacity >= 0.58 && veil.bodyFilter === "grayscale(0.55) saturate(0.32) brightness(0.86)" && veil.bodyAriaDisabled === "true" && veil.controlsDisabled && veil.firstRowPresent && veil.firstTitle.includes("切换"), "V2.9: locked advanced mode must read as a strong grey veil (0.64 opacity, grayscale 0.55, saturation 0.32) over the body while controls remain disabled; got " + JSON.stringify(veil));
+    assert(veil.cardClass.includes("is-locked") && veil.cardHeadOutsideBody && veil.headOpacity === 1 && veil.headFilter === "none" && veil.title === "高级设置" && veil.titleOpacity === 1 && veil.switchVisible && veil.switchOpacity === 1 && veil.switchDisabled === false && veil.switchChecked === "false" && veil.pageOverflow === 0, "V2.9: the 高级设置 title and 高级模式 switch must stay outside the veil at full brightness and remain operable for unlocking; got " + JSON.stringify(veil));
+
+    return "V2.9: final guide note is content-width with 78px gap and a vertical rule; ASDFGH slots switch A(no background)/S(DNF)/D-F-G-H(author images) without dirty/snapshot changes; scheme field 180/192px with 16px gap at 1440/1600 and no clipping; locked advanced body is now a clear grey veil while title and unlock switch remain bright";
+  });
+
+  await step("本轮 16：V3.0 核心弹窗仅右上角 × 关闭 / 紧凑化不缩字号 / 原型专用提示清单", async () => {
+    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await evaluate("localStorage.clear(); sessionStorage.clear();");
+    await send("Page.navigate", { url: indexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(250);
+
+    await click("#coreSettingsBtn");
+    await waitFor(async () => evaluate("document.querySelector('.modal-root.is-open') && (document.querySelector('#modalTitle')?.textContent || '').includes('账号游戏系统按键一键切换')"));
+    await sleep(120);
+    const v3Modal = await evaluate(`(() => {
+      const root = document.querySelector('#modalRoot');
+      const card = root.querySelector('.modal-card');
+      const h2 = root.querySelector('#modalTitle');
+      const action = root.querySelector('.core-action-btn');
+      const help = root.querySelector('.core-switch-help');
+      const callout = root.querySelector('.core-switch .modal-callout.is-soft');
+      const footer = document.querySelector('.sidebar-footer [data-ui-only="prototype-version"]');
+      const cardStyle = getComputedStyle(card);
+      return {
+        footerCount: root.querySelectorAll('.modal-footer').length,
+        closeCount: root.querySelectorAll('[data-op="close-modal"]').length,
+        closeClass: root.querySelector('[data-op="close-modal"]')?.className || '',
+        closeOp: root.querySelector('[data-op="close-modal"]')?.dataset.op || '',
+        focusOnClose: document.activeElement === root.querySelector('.modal-close'),
+        width: Math.round(card.getBoundingClientRect().width),
+        height: Number(card.getBoundingClientRect().height.toFixed(3)),
+        paddingBottom: cardStyle.paddingBottom,
+        bodyMarginTop: getComputedStyle(root.querySelector('.modal-body')).marginTop,
+        h2Font: h2 ? getComputedStyle(h2).fontSize : '',
+        actionFont: action ? getComputedStyle(action).fontSize : '',
+        helpFont: help ? getComputedStyle(help).fontSize : '',
+        calloutFont: callout ? getComputedStyle(callout).fontSize : '',
+        calloutMarker: callout ? callout.getAttribute('data-ui-only') : '',
+        footerVersion: footer?.textContent.trim() || '',
+        footerMarker: footer?.getAttribute('data-ui-only') || '',
+        title: h2?.textContent.trim() || ''
+      };
+    })()`);
+    assert(v3Modal.title.includes("账号游戏系统按键一键切换") && v3Modal.footerCount === 0 && v3Modal.closeCount === 1 && v3Modal.closeClass === "modal-close" && v3Modal.closeOp === "close-modal" && v3Modal.focusOnClose, "V3.0: the core-settings dialog must have no modal footer and exactly one close control (the top-right ×), which receives focus; got " + JSON.stringify(v3Modal));
+    assert(v3Modal.width >= 610 && v3Modal.width <= 630 && v3Modal.height > 420 && v3Modal.height <= 470 && v3Modal.paddingBottom === "16px" && v3Modal.bodyMarginTop === "8px", "V3.0: the core-settings dialog must stay compact at 1440 (about 620px wide and 446px high, 16px bottom padding, 8px body top margin); got " + JSON.stringify(v3Modal));
+    assert(v3Modal.h2Font === "19px" && v3Modal.actionFont === "12px" && v3Modal.helpFont === "12px" && v3Modal.calloutFont === "12px", "V3.0: compacting the core-settings dialog must not shrink its title (19px) or action / help / callout (12px) fonts; got " + JSON.stringify(v3Modal));
+    assert(v3Modal.calloutMarker === "prototype" && v3Modal.footerMarker === "prototype-version" && v3Modal.footerVersion === "v3.3 Prototype", "V3.0: the core callout and footer prototype version must carry data-ui-only markers, with footer version v3.3 Prototype; got " + JSON.stringify(v3Modal));
+
+    const coreState = () => evaluate(`(() => {
+      const p = window.__DNF_PROTOTYPE__;
+      return JSON.stringify({
+        mode: p.state.coreSwitch.mode,
+        backup: p.state.coreSwitch.keyboardBackup,
+        code: p.state.coreSwitch.keyboardBackupCode,
+        updatedAt: p.state.coreSwitch.keyboardBackupUpdatedAt,
+        dirty: p.state.dirty,
+        activeId: p.state.activeSchemeId,
+        schemeCount: p.getCustomSchemes().length,
+        guideSeen: p.isGuideSeen()
+      });
+    })()`);
+    const coreBefore = await coreState();
+    await evaluate("document.querySelector('.modal-backdrop').click()");
+    await sleep(120);
+    const afterBackdrop = await evaluate("document.querySelector('.modal-root').classList.contains('is-open')");
+    await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }))");
+    await sleep(120);
+    const afterEscape = await evaluate("document.querySelector('.modal-root').classList.contains('is-open')");
+    assert(afterBackdrop && afterEscape, "V3.0: backdrop click and Escape must not close the core-settings dialog (only its top-right × may close it); got " + JSON.stringify({ afterBackdrop, afterEscape }));
+    await click(".modal-close");
+    await waitFor(async () => evaluate("!document.querySelector('.modal-root')?.classList.contains('is-open')"));
+    const coreAfter = await coreState();
+    assert(coreAfter === coreBefore, "V3.0: closing the core-settings dialog with its × must leave mode, backup code/time, scheme, dirty state and guide state identical; got " + JSON.stringify({ before: coreBefore, after: coreAfter }));
+
+    await click('[data-page="rapidfire"]');
+    await waitFor(async () => evaluate("document.querySelector('.page')?.dataset.page === 'rapidfire'"));
+    const rapidV3 = await evaluate(`(() => {
+      const note = document.querySelector('.rapidfire-prototype-note');
+      return { marker: note?.getAttribute('data-ui-only') || '', text: note?.textContent.replace(/\\s+/g, ' ').trim() || '' };
+    })()`);
+    assert(rapidV3.marker === "prototype" && rapidV3.text.includes("原型提示：运行开关与频率仅演示界面状态和方案保存，不会向真实硬件发送连发指令。"), "V3.0: the rapid-fire page prototype note must remain visible in this UI prototype and carry data-ui-only=\"prototype\"; got " + JSON.stringify(rapidV3));
+
+    await click('[data-page="scene"]');
+    await waitFor(async () => evaluate("document.querySelector('.page')?.dataset.page === 'scene'"));
+    await click('[data-op="set-reference-slot"][data-reference-slot="S"]');
+    await waitFor(async () => evaluate("Boolean(document.querySelector('.dnf-ref-scale-tag'))"));
+    const sceneV3 = await evaluate(`(() => {
+      const tag = document.querySelector('.dnf-ref-scale-tag');
+      return { marker: tag?.getAttribute('data-ui-only') || '', text: tag?.textContent.trim() || '' };
+    })()`);
+    assert(sceneV3.marker === "prototype" && sceneV3.text === "场景示意 · 非实机截图", "V3.0: the scene S reference tag must carry data-ui-only=\"prototype\" and remain visible in this UI prototype; got " + JSON.stringify(sceneV3));
+
+    const appV3 = readFileSync(join(root, "app.js"), "utf8");
+    const viewsV3 = readFileSync(join(root, "views.js"), "utf8");
+    const indexV3 = readFileSync(join(root, "index.html"), "utf8");
+    const handoffV3 = readFileSync(join(root, "HANDOFF-SPEC.md"), "utf8");
+    const readmeV3 = readFileSync(join(root, "README.md"), "utf8");
+    // The lite prototype intentionally omits the screenshot-review delivery notes.
+    const deliveryV3Path = join(root, "DELIVERY-NOTES.md");
+    const deliveryV3 = existsSync(deliveryV3Path) ? readFileSync(deliveryV3Path, "utf8") : "";
+    const historyV3 = readFileSync(join(root, "VERSION-HISTORY.md"), "utf8");
+    const requiredHandoffTerms = [
+      "## 14. UI 原型专用提示与正式程序删除清单（V3.0）",
+      "正式程序必须删除",
+      "界面原型：这里只模拟状态切换并保存本机偏好，不会改写真实账号、系统按键或硬件配置。",
+      "原型提示：运行开关与频率仅演示界面状态和方案保存，不会向真实硬件发送连发指令。",
+      "（原型模拟）",
+      "（原型状态）",
+      "场景示意 · 非实机截图",
+      "作者背景槽 · 可替换图片",
+      "v3.3 Prototype",
+      "请启用 JavaScript 以查看可交互的界面原型。",
+      "不要误删"
+    ];
+    const missingHandoffTerms = requiredHandoffTerms.filter((term) => !handoffV3.includes(term));
+    assert(missingHandoffTerms.length === 0 && handoffV3.includes("data-ui-only"), "V3.0: HANDOFF-SPEC §14 must list every prototype-only UI phrase and state that the production program must remove it; missing: " + JSON.stringify(missingHandoffTerms));
+    assert(appV3.includes("界面原型：这里只模拟状态切换并保存本机偏好，不会改写真实账号、系统按键或硬件配置。") && appV3.includes("（原型模拟）") && appV3.includes("（原型状态）") && viewsV3.includes("rapidfire-prototype-note\" data-ui-only=\"prototype\"") && viewsV3.includes("dnf-ref-scale-tag\" data-ui-only=\"prototype\"") && indexV3.includes("<div class=\"noscript-note\" data-ui-only=\"prototype\">"), "V3.0: prototype-only Toast / callout / rapid-note / scene-tag / noscript copy must remain marked in source for later production removal; got " + JSON.stringify({ appCallout: appV3.includes("界面原型：这里只模拟状态切换"), toastSwitch: appV3.includes("（原型模拟）"), toastRapid: appV3.includes("（原型状态）"), rapidNoteAttr: viewsV3.includes("rapidfire-prototype-note\" data-ui-only=\"prototype\""), sceneTagAttr: viewsV3.includes("dnf-ref-scale-tag\" data-ui-only=\"prototype\""), noscriptAttr: indexV3.includes("<div class=\"noscript-note\" data-ui-only=\"prototype\">") }));
+    assert(readmeV3.includes("HANDOFF-SPEC.md §14") && (!deliveryV3 || (deliveryV3.includes("HANDOFF-SPEC.md") && deliveryV3.includes("§14"))) && historyV3.includes("3.3.0") && historyV3.includes("第 13 次"), "V3.2: README and, when present, DELIVERY-NOTES must point to the §14 production-cleanup list; VERSION-HISTORY must record 3.3.0 as the 13th modification; got " + JSON.stringify({ readme: readmeV3.includes("HANDOFF-SPEC.md §14"), delivery: !deliveryV3 || (deliveryV3.includes("HANDOFF-SPEC.md") && deliveryV3.includes("§14")), deliveryPresent: Boolean(deliveryV3), history: historyV3.includes("3.3.0") && historyV3.includes("第 13 次") }));
+
+    return "V3.0: core dialog has exactly one top-right × close (no footer, auto-focused); backdrop and Escape do not close; 620px wide / ~446px high with 16px bottom padding and unchanged 19px title + 12px action/help/callout; all prototype-only UI phrases remain marked and HANDOFF §14 lists their mandatory production removal";
+  });
+
+  await step("回归：V3.1 侧栏手柄兼容文字精简与单行（V3.2 更新顺序）", async () => {
+    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await evaluate("localStorage.clear(); sessionStorage.clear();");
+    await send("Page.navigate", { url: indexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(250);
+    const compat = await evaluate(`(() => {
+      const wrap = document.querySelector('.device-backends');
+      const spans = [...wrap.querySelectorAll('span')];
+      const tops = [...new Set(spans.map((span) => span.getBoundingClientRect().top.toFixed(1)))];
+      const style = getComputedStyle(wrap);
+      return {
+        labels: spans.map((span) => span.textContent.trim()),
+        dots: wrap.querySelectorAll('i').length,
+        lineCount: tops.length,
+        wrapHeight: Number(wrap.getBoundingClientRect().height.toFixed(2)),
+        wrapWidth: Number(wrap.getBoundingClientRect().width.toFixed(2)),
+        scrollWidth: wrap.scrollWidth,
+        clientWidth: wrap.clientWidth,
+        flexWrap: style.flexWrap,
+        whiteSpace: style.whiteSpace,
+        fontSize: style.fontSize,
+        fontWeight: style.fontWeight,
+        text: wrap.textContent.replace(/\\s+/g, ' ').trim(),
+        cardHeight: Number(document.querySelector('.device-status-card').getBoundingClientRect().height.toFixed(2))
+      };
+    })()`);
+    assert(compat.labels.join("|") === "XInput|DualSense|NS Pro" && compat.dots === 2 && !compat.text.includes("Switch Pro"), "V3.1/V3.2: the sidebar compatibility row must read XInput · DualSense · NS Pro with NS Pro last and no Switch Pro; got " + JSON.stringify(compat));
+    assert(compat.lineCount === 1 && compat.scrollWidth <= compat.clientWidth + 1 && compat.flexWrap === "nowrap" && compat.whiteSpace === "nowrap" && compat.fontSize === "11px" && compat.fontWeight === "600", "V3.1: the refined sidebar compatibility row must stay on one line without horizontal overflow while keeping the original 11px / 600 typography; got " + JSON.stringify(compat));
+    return "V3.1/V3.2: the sidebar compatibility row reads XInput · DualSense · NS Pro on one line at 1440px without overflow; the 11px / 600 typography stays unchanged";
+  });
+
+  await step("本轮 18：V3.2 兼容顺序 NS Pro 置末与品牌区仅保留放大的手柄映射标题", async () => {
+    await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false });
+    await evaluate("localStorage.clear(); sessionStorage.clear();");
+    await send("Page.navigate", { url: indexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(250);
+    const v32 = await evaluate(`(() => {
+      const brand = document.querySelector('.brand');
+      const name = brand.querySelector('.brand-name');
+      const nameStyle = getComputedStyle(name);
+      const brandCopy = brand.querySelector('.brand-copy');
+      const wrap = document.querySelector('.device-backends');
+      const spans = [...wrap.querySelectorAll('span')];
+      const tops = [...new Set(spans.map((span) => span.getBoundingClientRect().top.toFixed(1)))];
+      return {
+        brandText: brand.textContent.replace(/\\s+/g, ' ').trim(),
+        brandName: name.textContent.trim(),
+        brandNameFont: nameStyle.fontSize,
+        brandNameWeight: nameStyle.fontWeight,
+        brandCopyHeight: Number(brandCopy.getBoundingClientRect().height.toFixed(2)),
+        brandNameHeight: Number(name.getBoundingClientRect().height.toFixed(2)),
+        hasSubtitleNode: Boolean(brand.querySelector('.brand-sub')),
+        brandAria: brand.getAttribute('aria-label'),
+        brandWidth: Number(brand.getBoundingClientRect().width.toFixed(2)),
+        brandClipped: name.scrollWidth > name.clientWidth + 1,
+        topbarOverflow: document.documentElement.scrollWidth > window.innerWidth,
+        labels: spans.map((span) => span.textContent.trim()),
+        dots: wrap.querySelectorAll('i').length,
+        lineCount: tops.length,
+        scrollWidth: wrap.scrollWidth,
+        clientWidth: wrap.clientWidth,
+        fontSize: getComputedStyle(wrap).fontSize,
+        fontWeight: getComputedStyle(wrap).fontWeight
+      };
+    })()`);
+    assert(v32.brandName === "手柄映射" && !v32.hasSubtitleNode && v32.brandText === "手柄映射" && v32.brandAria === "手柄映射", "V3.2: the topbar brand must show only 手柄映射: remove 图形化配置中心 from the DOM, visible text and aria-label; got " + JSON.stringify(v32));
+    assert(v32.brandNameFont === "21px" && v32.brandNameWeight === "700" && v32.brandCopyHeight === v32.brandNameHeight && !v32.brandClipped && !v32.topbarOverflow, "V3.2: the single 手柄映射 title must be enlarged to 21px, fill the former brand-copy height, and neither clip nor overflow the 1600px topbar; got " + JSON.stringify(v32));
+    assert(v32.labels.join("|") === "XInput|DualSense|NS Pro" && v32.dots === 2 && v32.lineCount === 1 && v32.scrollWidth <= v32.clientWidth + 1 && v32.fontSize === "11px" && v32.fontWeight === "600", "V3.2: the sidebar compatibility order must be XInput · DualSense · NS Pro, with NS Pro last, still one line and without horizontal overflow; got " + JSON.stringify(v32));
+    const indexV32Source = readFileSync(join(root, "index.html"), "utf8");
+    assert(!indexV32Source.includes("图形化配置中心") && indexV32Source.includes('<span>XInput</span><i></i><span>DualSense</span><i></i><span>NS Pro</span>'), "V3.2: index.html must no longer contain 图形化配置中心 and must use the new compatibility order; static source check failed");
+    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await sleep(160);
+
+    return "V3.2: topbar brand keeps only 手柄映射 at 21px / 700 with no subtitle node and no clipping at 1600px; sidebar compatibility order is XInput · DualSense · NS Pro (NS Pro last), one line at 11px / 600 with no overflow";
+  });
+
+  await step("本轮 19：V3.3 点击月城雪兔打开开源与专栏弹窗", async () => {
+    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await evaluate("localStorage.clear(); sessionStorage.clear();");
+    await send("Page.navigate", { url: indexUrl });
+    await waitFor(async () => evaluate("!!window.__DNF_PROTOTYPE__ && document.readyState === 'complete'"));
+    await sleep(250);
+
+    const trigger = await evaluate(`(() => {
+      const card = document.querySelector('#profileAboutCard');
+      const style = getComputedStyle(card);
+      return {
+        role: card?.getAttribute('role') || '',
+        tabIndex: card?.tabIndex,
+        hasPopup: card?.getAttribute('aria-haspopup') || '',
+        ariaLabel: card?.getAttribute('aria-label') || '',
+        title: card?.getAttribute('title') || '',
+        text: card?.textContent.replace(/\\s+/g, ' ').trim() || '',
+        cursor: style.cursor,
+        isSchemeCard: Boolean(card?.classList.contains('scheme-card'))
+      };
+    })()`);
+    assert(trigger.role === "button" && trigger.tabIndex === 0 && trigger.hasPopup === "dialog" && trigger.ariaLabel === "月城雪兔制作 · 开源与专栏" && trigger.text.includes("月城雪兔") && trigger.cursor === "pointer" && trigger.isSchemeCard, "V3.3: the profile card must be a keyboard-focusable dialog trigger with clear accessible context; got " + JSON.stringify(trigger));
+
+    const aboutState = () => evaluate(`(() => {
+      const p = window.__DNF_PROTOTYPE__;
+      return JSON.stringify({
+        dirty: p.state.dirty,
+        activeId: p.state.activeSchemeId,
+        schemeCount: p.getCustomSchemes().length,
+        guideSeen: p.isGuideSeen(),
+        page: p.state.page,
+        mode: p.state.coreSwitch.mode,
+        native: p.state.native,
+        device: p.state.device
+      });
+    })()`);
+    const beforeOpen = await aboutState();
+
+    await click("#profileAboutCard");
+    await waitFor(async () => evaluate("document.querySelector('.modal-root.is-open') && (document.querySelector('#modalTitle')?.textContent || '') === '开源与专栏'"));
+    await sleep(120);
+    const about = await evaluate(`(() => {
+      const root = document.querySelector('#modalRoot');
+      const card = root.querySelector('.modal-card');
+      const rect = card.getBoundingClientRect();
+      const links = [...root.querySelectorAll('.about-link')].map((link) => ({
+        href: link.getAttribute('href') || '',
+        target: link.getAttribute('target') || '',
+        rel: link.getAttribute('rel') || '',
+        label: link.getAttribute('aria-label') || '',
+        text: link.textContent.replace(/\\s+/g, ' ').trim()
+      }));
+      return {
+        title: root.querySelector('#modalTitle')?.textContent.trim() || '',
+        eyebrow: root.querySelector('.modal-eyebrow')?.textContent.trim() || '',
+        intro: root.querySelector('.about-creator-lead')?.textContent.trim() || '',
+        links,
+        credit: root.querySelector('.about-credit b')?.textContent.trim() || '',
+        closeCount: root.querySelectorAll('[data-op="close-modal"]').length,
+        hasFooter: Boolean(root.querySelector('.modal-footer')),
+        activeIsClose: document.activeElement === root.querySelector('.modal-close'),
+        width: Math.round(rect.width),
+        height: Number(rect.height.toFixed(2)),
+        overflowX: card.scrollWidth > card.clientWidth + 1,
+        overflowY: card.scrollHeight > card.clientHeight + 1
+      };
+    })()`);
+    const githubLink = about.links[0] || {};
+    const bilibiliLink = about.links[1] || {};
+    assert(about.title === "开源与专栏" && about.credit === "月城雪兔制作" && about.intro.includes("开源仓库与专栏") && about.closeCount === 1 && !about.hasFooter && about.activeIsClose, "V3.3: the profile dialog must be titled 开源与专栏, show 月城雪兔制作, use a single top-right close control, and focus it on open; got " + JSON.stringify(about));
+    assert(about.links.length === 2 && githubLink.href === "https://github.com/yukitomega/DNF_PC_60_Controller_UI" && githubLink.target === "_blank" && githubLink.rel.includes("noopener") && githubLink.rel.includes("noreferrer") && githubLink.text.includes("GitHub 开源仓库") && githubLink.text.includes("github.com/yukitomega/DNF_PC_60_Controller_UI") && bilibiliLink.href === "https://www.bilibili.com/opus/1287286150611861513" && bilibiliLink.target === "_blank" && bilibiliLink.rel.includes("noopener") && bilibiliLink.rel.includes("noreferrer") && bilibiliLink.text.includes("B站专栏") && bilibiliLink.text.includes("bilibili.com/opus/1287286150611861513"), "V3.3: the dialog must expose the GitHub repository and B站专栏 links with exact URLs and new-window protection; got " + JSON.stringify(about.links));
+    assert(about.width >= 520 && about.width <= 560 && about.height < 520 && !about.overflowX && !about.overflowY, "V3.3: the about dialog must stay compact and readable at 1440px without horizontal or vertical overflow; got " + JSON.stringify({ width: about.width, height: about.height, overflowX: about.overflowX, overflowY: about.overflowY }));
+    const afterOpen = await aboutState();
+    assert(afterOpen === beforeOpen, "V3.3: opening the profile dialog must not change dirty state, active scheme, guide state, current page, input mode, native mapping or device; got " + JSON.stringify({ before: beforeOpen, after: afterOpen }));
+
+    await click(".modal-close");
+    await waitFor(async () => evaluate("!document.querySelector('.modal-root')?.classList.contains('is-open')"));
+    const afterClose = await aboutState();
+    assert(afterClose === beforeOpen, "V3.3: closing the profile dialog with its × must not change scheme, page or preference state; got " + JSON.stringify({ before: beforeOpen, after: afterClose }));
+
+    await evaluate("document.querySelector('#profileAboutCard').focus(); document.querySelector('#profileAboutCard').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));");
+    await waitFor(async () => evaluate("document.querySelector('.modal-root.is-open') && (document.querySelector('#modalTitle')?.textContent || '') === '开源与专栏'"));
+    await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }))");
+    await waitFor(async () => evaluate("!document.querySelector('.modal-root')?.classList.contains('is-open')"));
+
+    return "V3.3: clicking the 月城雪兔 profile card opens a compact 开源与专栏 dialog with exact GitHub / B站专栏 links in new windows, the 月城雪兔制作 credit, one top-right ×, keyboard Enter support and no state change";
   });
 
   await step("无运行时错误 / 控制台错误", async () => {

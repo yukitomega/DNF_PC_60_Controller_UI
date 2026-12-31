@@ -188,6 +188,19 @@
     { id: "advanced", title: "扩展高级配置层", meta: "COMBO", layers: ["combo-l2r2", "combo-r2l2"] }
   ];
 
+  const COMMON_ACTIONS = [
+    "bag",
+    "skillBar",
+    "mapN",
+    "escMenu",
+    "interact",
+    "attack",
+    "jump",
+    "buff",
+    "skill1",
+    "item1"
+  ];
+
   /* The complete in-game action list transcribed from the four supplied
    * reference screenshots, in their original order, plus 互动. The menu is
    * presented as two levels by ACTION_COLLECTIONS below. */
@@ -236,7 +249,7 @@
   const ACTION_COLLECTIONS = {
     skills: {
       id: "skills",
-      name: "技能",
+    name: "技能集合",
       icon: "sparkles",
       tone: "violet",
       items: ["skill1", "skill2", "skill3", "skill4", "skill5", "skill6", "upperSkill1", "upperSkill2", "upperSkill3", "upperSkill4", "upperSkill5", "upperSkill6", "petSkill"]
@@ -294,7 +307,7 @@
   const ACTION_LIBRARY = {
     attack: { name: "普通攻击/决斗场准备", icon: "swords", tone: "gold", meta: "按键 X" },
     jump: { name: "跳跃", icon: "jump", tone: "sky", meta: "按键 C" },
-    zSkill: { name: "技能", icon: "zap", tone: "violet", meta: "按键 Z" },
+    zSkill: { name: "基础技能", icon: "zap", tone: "violet", meta: "按键 Z" },
     buff: { name: "Buff/通用", icon: "sparkles", tone: "amber", meta: "按键 Space" },
     skill1: { name: "技能1", icon: "zap", tone: "violet", meta: "按键 A" },
     skill2: { name: "技能2", icon: "flame", tone: "amber", meta: "按键 S" },
@@ -495,12 +508,6 @@
     { flag: "quickAutoNext", name: "智能过下一图", icon: "route", desc: "按当前路线继续下一张地图" }
   ];
 
-  /* Creator credit text copied from the reference badge, in the same
-   * "功能 · 作者" format. Shared by every feature split out of that section. */
-  const CREDITS = {
-    hitVibration: "打击震动 · 乃菏"
-  };
-
   function cloneMapping(mapping) {
     return JSON.parse(JSON.stringify(mapping));
   }
@@ -526,6 +533,7 @@
     SCENE_DEFAULT_MAPPING,
     LAYER_DEFS,
     LAYER_GROUPS,
+    COMMON_ACTIONS,
     GENERAL_ACTIONS,
     SYSTEM_FUNCTION_ACTIONS,
     ACTION_GROUPS,
@@ -543,7 +551,6 @@
     STRENGTH_LEVELS,
     QUICK_CHAT_PHRASES,
     QUICK_MENU_FUNCTIONS,
-    CREDITS,
     cloneMapping,
     getAction,
     getWheelFunction,

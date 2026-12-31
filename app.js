@@ -7,6 +7,7 @@
 
   const D = window.DNF_DATA;
   const V = window.DNF_VIEW;
+  const RF = window.DNF_RAPID_FIRE;
   const icon = window.DNF_ICONS.renderIcon;
   const $ = (selector, root) => (root || document).querySelector(selector);
   const $$ = (selector, root) => Array.from((root || document).querySelectorAll(selector));
@@ -15,7 +16,13 @@
   const modalRoot = $("#modalRoot");
   const toastStack = $("#toastStack");
   const closedRoot = $("#closedRoot");
-  const PAGE_NAMES = { mapping: "按键映射", wheel: "摇杆轮盘", scene: "场景与扩展", vibration: "震动与高级" };
+  const PAGE_NAMES = {
+    mapping: "按键映射",
+    wheel: "摇杆轮盘",
+    scene: "场景与扩展",
+    vibration: "震动与高级",
+    rapidfire: "连发与调整"
+  };
   const TRIGGER_ORDER = ["l1", "l2", "r1", "r2"];
   const DEFAULT_TRIGGERS = { l1: true, l2: true, r1: true, r2: true };
   const DEFAULT_STICK = {
@@ -23,7 +30,7 @@
     deadzone: 15,
     run: 70,
     interval: 70,
-    click: 77,
+    click: 80,
     mouse: true,
     mouseSpeed: 50,
     l3r3: true
@@ -96,14 +103,33 @@
   const BACKUP_EMPTY_WHEEL_INDEX_V5 = 31;
   const BACKUP_EMPTY_WHEEL_INDEX_V6 = 63;
   const NEW_BACKUP_HEADER_TAG = 0xa0;
+  const NEW_BACKUP_HEADER_TAG_RAPID = 0xb0;
   const NEW_BACKUP_TAG_BYTES = 5;
-  const NEW_BACKUP_MAX_CHARS = 200;
+  const CONTROLLER_BACKUP_PREFIX = "C";
+  const KEYBOARD_BACKUP_PREFIX = "K";
+  const BACKUP_TOTAL_MAX_CHARS = 200;
+  const NEW_BACKUP_MAX_CHARS = BACKUP_TOTAL_MAX_CHARS - CONTROLLER_BACKUP_PREFIX.length;
+  const KEYBOARD_BACKUP_VERSION = 1;
   const NEW_BACKUP_KEY = Uint8Array.from([
     136, 6, 250, 223, 7, 91, 196, 219, 134, 128, 229, 96, 92, 29, 124, 131,
     103, 127, 59, 27, 228, 245, 166, 98, 37, 213, 60, 15, 24, 80, 207, 116
   ]);
   const NEW_BACKUP_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!#$%&()*+,-./:;<=>?@[]^_{|}~'";
   const NEW_BACKUP_ALPHABET_INDEX = new Map(Array.from(NEW_BACKUP_ALPHABET).map((char, index) => [char, index]));
+
+  const KEYBOARD_SCHEME_ACTIONS = D.GENERAL_ACTIONS.slice();
+  function keyboardBindingFromMeta(meta) {
+    const value = String(meta || "");
+    if (value.startsWith("按键 ")) return value.slice(3);
+    if (value === "鼠标左键" || value === "鼠标右键" || value === "鼠标按键") return value;
+    return null;
+  }
+  const KEYBOARD_DEFAULT_BINDINGS = KEYBOARD_SCHEME_ACTIONS.map((id) => {
+    const action = D.ACTION_LIBRARY[id];
+    return action ? keyboardBindingFromMeta(action.meta) : null;
+  });
+  const KEYBOARD_KEY_CATALOG = Array.from(new Set(KEYBOARD_DEFAULT_BINDINGS.filter(Boolean)));
+  const KEYBOARD_KEY_INDEX = new Map(KEYBOARD_KEY_CATALOG.map((key, index) => [key, index + 1]));
 
   function makeDefaultWheelSlots() {
     const slots = {};
@@ -144,7 +170,8 @@
         stick: { ...DEFAULT_STICK }
       },
       scene: { ...DEFAULT_SCENE },
-      vibration: { enabled: true, strength: "medium" }
+      vibration: { enabled: true, strength: "medium" },
+      rapidFire: RF.defaults()
     };
   }
 
@@ -160,9 +187,10 @@
 
   const state = {
     page: "mapping",
-    device: "playstation",
-    engine: "v2",
-    native: true,
+  device: "playstation",
+  engine: "v2",
+  native: true,
+  referenceBackgroundSlot: "A",
     schemes: [],
     activeSchemeId: "default",
     tempSavedAt: null,
@@ -181,7 +209,20 @@
     codeKey: "south",
     codeAction: "enterConfirm",
     actionCollection: null,
-    revealAdvancedLayerId: null,
+  actionSearch: "",
+  wheelSearch: "",
+  actionFilter: "all",
+  wheelFilter: "all",
+  recentActions: [],
+  quickPhrases: D.QUICK_CHAT_PHRASES.slice(),
+  rapidFire: RF.defaults(),
+  rapidFireRecording: false,
+  keyboardScheme: null,
+  coreSwitch: { mode: "controller", keyboardBackup: true, keyboardBackupUpdatedAt: null, keyboardBackupCode: null },
+  guideActive: false,
+  guideStep: 0,
+  guideReturnPage: null,
+  revealAdvancedLayerId: null,
     layers: makeLayers(),
     wheel: {
       triggers: { ...DEFAULT_TRIGGERS },
@@ -210,6 +251,8 @@
   let toastTimer = null;
   let previewTimer = null;
   let testTimer = null;
+  let wheelLastTriggerDownAt = 0;
+  const WHEEL_DOUBLE_CLICK_MS = 260;
 
   /* The topbar global switches are not part of any scheme. Native mapping is
      kept as a local hot-saved preference so saving a scheme never carries it. */
@@ -254,6 +297,152 @@
   }
   const storedDevicePreference = readDevicePreference();
 
+  /* The account-level keyboard/mouse <-> controller switch is a standalone
+     local preference. It is intentionally not part of a scheme, the native
+     mapping switch or the exported backup payload. */
+  const CORE_SWITCH_KEY = "dnf.coreSwitch";
+  const CORE_MODE_LABELS = {
+    controller: "手柄按键配置",
+    keyboard: "键鼠按键配置"
+  };
+  function normalizeCoreSwitchPreference(raw) {
+    const source = raw && typeof raw === "object" ? raw : {};
+    const backup = source.keyboardBackup !== false;
+    const backupCode =
+      backup && typeof source.keyboardBackupCode === "string"
+        ? source.keyboardBackupCode.replace(/\s+/g, "")
+        : "";
+    return {
+      mode: source.mode === "keyboard" && backup ? "keyboard" : "controller",
+      keyboardBackup: backup,
+      keyboardBackupUpdatedAt:
+        Number.isFinite(Number(source.keyboardBackupUpdatedAt)) && Number(source.keyboardBackupUpdatedAt) > 0
+          ? Number(source.keyboardBackupUpdatedAt)
+          : null,
+      keyboardBackupCode: backupCode.startsWith(KEYBOARD_BACKUP_PREFIX) && backupCode.length <= BACKUP_TOTAL_MAX_CHARS ? backupCode : null
+    };
+  }
+  function readCoreSwitchPreference() {
+    try {
+      const stored = window.localStorage.getItem(CORE_SWITCH_KEY);
+      return normalizeCoreSwitchPreference(stored ? JSON.parse(stored) : null);
+    } catch {
+      return normalizeCoreSwitchPreference(null);
+    }
+  }
+  function writeCoreSwitchPreference(value) {
+    const normalized = normalizeCoreSwitchPreference(value);
+    try {
+      window.localStorage.setItem(CORE_SWITCH_KEY, JSON.stringify(normalized));
+    } catch {
+      // The prototype remains usable as an in-memory preference.
+    }
+    return normalized;
+  }
+
+  const KEYBOARD_SCHEME_KEY = "dnf.keyboardScheme";
+  function normalizeKeyboardScheme(raw) {
+    if (!Array.isArray(raw) || raw.length !== KEYBOARD_SCHEME_ACTIONS.length) {
+      return KEYBOARD_DEFAULT_BINDINGS.slice();
+    }
+    return KEYBOARD_SCHEME_ACTIONS.map((id, index) => {
+      const value = raw[index];
+      if (value === null || value === "") return null;
+      if (typeof value === "string" && KEYBOARD_KEY_INDEX.has(value)) return value;
+      return KEYBOARD_DEFAULT_BINDINGS[index];
+    });
+  }
+  function readKeyboardSchemePreference() {
+    try {
+      const stored = window.localStorage.getItem(KEYBOARD_SCHEME_KEY);
+      return normalizeKeyboardScheme(stored ? JSON.parse(stored) : null);
+    } catch {
+      return KEYBOARD_DEFAULT_BINDINGS.slice();
+    }
+  }
+  function writeKeyboardSchemePreference(value) {
+    const normalized = normalizeKeyboardScheme(value);
+    try {
+      window.localStorage.setItem(KEYBOARD_SCHEME_KEY, JSON.stringify(normalized));
+    } catch {
+      // The prototype remains usable as an in-memory keyboard scheme.
+    }
+    return normalized;
+  }
+  function ensureKeyboardBackupCode() {
+    if (!state.coreSwitch.keyboardBackup) return;
+    const scheme = normalizeKeyboardScheme(state.keyboardScheme);
+    let valid = false;
+    if (state.coreSwitch.keyboardBackupCode) {
+      try {
+        const decoded = decodeKeyboardBackupCode(state.coreSwitch.keyboardBackupCode);
+        valid = JSON.stringify(normalizeKeyboardScheme(decoded.scheme)) === JSON.stringify(scheme);
+      } catch {
+        valid = false;
+      }
+    }
+    if (!valid) {
+      const code = createKeyboardBackupCode(scheme);
+      state.coreSwitch = writeCoreSwitchPreference(
+        Object.assign({}, state.coreSwitch, { keyboardBackup: true, keyboardBackupCode: code })
+      );
+    }
+  }
+  state.coreSwitch = readCoreSwitchPreference();
+  state.keyboardScheme = readKeyboardSchemePreference();
+  let lastCoreRefreshAt = null;
+
+  /* First-run guidance is a local acknowledgement, never a scheme field. */
+  const GUIDE_SEEN_KEY = "dnf.guideSeen";
+  function readGuideSeenPreference() {
+    try {
+      return window.localStorage.getItem(GUIDE_SEEN_KEY) === "1";
+    } catch {
+      return false;
+    }
+  }
+  let guideSeen = readGuideSeenPreference();
+  function markGuideSeen() {
+    guideSeen = true;
+    try {
+      window.localStorage.setItem(GUIDE_SEEN_KEY, "1");
+    } catch {
+      // If storage is unavailable the prompt is suppressed for this page only.
+    }
+  }
+
+  /* Quick chat phrases form a profile-level phrase book. Keeping them out of
+     the scheme snapshot preserves the existing 200-character backup format. */
+  const QUICK_PHRASES_KEY = "dnf.quickPhrases";
+  const QUICK_PHRASE_MAX = 24;
+  function normalizeQuickPhrases(raw, allowBlank) {
+    const source = Array.isArray(raw) ? raw : [];
+    return D.QUICK_CHAT_PHRASES.map((fallback, index) => {
+      const value = Array.from(String(source[index] == null ? "" : source[index])).slice(0, QUICK_PHRASE_MAX).join("");
+      if (!value.trim() && !allowBlank) return fallback;
+      if (allowBlank) return value;
+      return value.replace(/\s+/g, " ").trim();
+    });
+  }
+  function readQuickPhrasePreference() {
+    try {
+      const stored = window.localStorage.getItem(QUICK_PHRASES_KEY);
+      return normalizeQuickPhrases(stored ? JSON.parse(stored) : null, false);
+    } catch {
+      return D.QUICK_CHAT_PHRASES.slice();
+    }
+  }
+  function writeQuickPhrasePreference(list, allowBlank) {
+    const normalized = normalizeQuickPhrases(list, Boolean(allowBlank));
+    state.quickPhrases = normalized;
+    try {
+      window.localStorage.setItem(QUICK_PHRASES_KEY, JSON.stringify(normalized));
+    } catch {
+      // Keep the edited phrase book in memory when storage is unavailable.
+    }
+    return normalized;
+  }
+  state.quickPhrases = readQuickPhrasePreference();
   /* ------------------------------------------------------------------ */
   /* Initial URL parameters (handy for screenshot + review links)        */
   /* ------------------------------------------------------------------ */
@@ -268,6 +457,12 @@
   if (params.get("engine") && ["v2", "classic"].includes(params.get("engine"))) state.engine = params.get("engine");
   if (params.get("native") === "0") state.native = false;
   if (params.get("native") === "1") state.native = true;
+  if (params.get("reference")) {
+    const referenceSlot = String(params.get("reference")).toUpperCase();
+    if (window.DNF_REFERENCE_BACKGROUNDS && window.DNF_REFERENCE_BACKGROUNDS.slots[referenceSlot]) {
+      state.referenceBackgroundSlot = referenceSlot;
+    }
+  }
   if (params.get("callouts") === "0") state.showMappingCallouts = false;
   if (params.get("actionDots") === "1") state.showActionMappedDots = true;
   if (params.get("wheelDots") === "0") state.showWheelMappedDots = false;
@@ -298,6 +493,11 @@
     return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
   }
 
+  function formatClock(date) {
+    if (!(date instanceof Date)) return "";
+    return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}:${String(date.getSeconds()).padStart(2, "0")}`;
+  }
+
   function currentLayer() {
     return D.getLayerDef(state.selectedLayer);
   }
@@ -325,7 +525,8 @@
         layers: state.layers,
         wheel: { triggers: state.wheel.triggers, slotsByTrigger: state.wheel.slotsByTrigger, stick: state.wheel.stick },
         scene: state.scene,
-        vibration: { enabled: state.vibration.enabled, strength: state.vibration.strength }
+        vibration: { enabled: state.vibration.enabled, strength: state.vibration.strength },
+        rapidFire: state.rapidFire
       })
     );
   }
@@ -358,12 +559,18 @@
         ? copy.vibration.strength
         : "medium";
     state.vibration.testing = false;
+    state.rapidFire = RF.normalize(copy.rapidFire != null ? copy.rapidFire : defaults.rapidFire);
+    state.rapidFireRecording = false;
     state.pendingAction = null;
     state.recording = false;
     state.wheel.previewing = false;
     ensureSelectedLayer();
     state.advancedPanelOpen = false;
     state.actionCollection = null;
+    state.actionSearch = "";
+    state.wheelSearch = "";
+    state.actionFilter = "all";
+    state.wheelFilter = "all";
     state.revealAdvancedLayerId = null;
     state.dirty = false;
     state.tempSavedAt = null;
@@ -453,6 +660,15 @@
   function renderTopbar() {
     const deviceSelect = $("#deviceSelect");
     const schemeSelect = $("#schemeSelect");
+    const coreButton = $("#coreSettingsBtn");
+    const coreState = $("#coreSettingsState");
+    if (coreButton) {
+      const keyboardMode = state.coreSwitch.mode === "keyboard";
+      coreButton.dataset.mode = keyboardMode ? "keyboard" : "controller";
+      coreButton.classList.toggle("is-keyboard-mode", keyboardMode);
+      coreButton.title = `核心设置：键鼠方案备份与切换 · 当前${CORE_MODE_LABELS[state.coreSwitch.mode]}`;
+      if (coreState) coreState.textContent = `账号按键 · ${keyboardMode ? "键鼠按键" : "手柄按键"}`;
+    }
     if (deviceSelect) deviceSelect.value = state.device;
     if (schemeSelect) {
       const optionsHtml = schemeSelectOptions();
@@ -461,6 +677,8 @@
         schemeSelect.dataset.optionsHtml = optionsHtml;
       }
       schemeSelect.value = state.activeSchemeId;
+      const activeScheme = getActiveScheme();
+      schemeSelect.title = activeScheme ? activeScheme.name : "默认方案键位";
     }
     const nativeToggle = $("#nativeToggle");
     if (nativeToggle) {
@@ -476,6 +694,7 @@
     }
     const schemeCard = $(".scheme-card");
     if (schemeCard) schemeCard.classList.toggle("is-dirty", state.dirty);
+    syncGuideToggle();
   }
 
   // Controller type remains a topbar hot-saved global. Real software can call
@@ -581,8 +800,8 @@
     // F: each side gets its own column. Labels are anchored near the vertical
     // height of the button they describe, then de-overlapped with a minimum
     // gap. The centre frame is not touched, so hiding callouts keeps it still.
-    const TAG_HEIGHT = 31;
-    const TAG_GAP = 6;
+const TAG_HEIGHT = 32;
+const TAG_GAP = 8;
     const EDGE_PAD = 6;
     const columns = $$(".callout-column", display);
     const entries = [];
@@ -673,6 +892,15 @@
     const opts = options || {};
     const oldPage = $(".page", pageHost);
     const samePage = oldPage && oldPage.dataset.page === state.page;
+    const activeSearch =
+      document.activeElement &&
+      ["actionSearch", "wheelFunctionSearch"].includes(document.activeElement.id)
+        ? {
+            id: document.activeElement.id,
+            start: document.activeElement.selectionStart,
+            end: document.activeElement.selectionEnd
+          }
+        : null;
     const previousPageScroll = samePage ? oldPage.scrollTop : 0;
     const previousActionScroll = samePage && $(".action-scroll", pageHost) ? $(".action-scroll", pageHost).scrollTop : 0;
     const previousLayerScroll = samePage && $(".layer-list-scroll", pageHost) ? $(".layer-list-scroll", pageHost).scrollTop : 0;
@@ -681,9 +909,19 @@
     if (state.page === "mapping") html = V.renderMappingPage(state);
     else if (state.page === "wheel") html = V.renderWheelPage(state);
     else if (state.page === "scene") html = V.renderScenePage(state);
-    else html = V.renderVibrationPage(state);
+    else if (state.page === "vibration") html = V.renderVibrationPage(state);
+    else html = V.renderRapidFirePage(state);
     html += V.renderPersistentSaveBar(state);
     pageHost.innerHTML = html;
+    if (activeSearch) {
+      const searchInput = $(`#${activeSearch.id}`, pageHost);
+      if (searchInput) {
+        searchInput.focus({ preventScroll: true });
+        try {
+          searchInput.setSelectionRange(activeSearch.start, activeSearch.end);
+        } catch {}
+      }
+    }
     const newPage = $(".page", pageHost);
     if (newPage) {
       newPage.dataset.page = state.page;
@@ -718,6 +956,8 @@
     state.recording = false;
     state.advancedPanelOpen = false;
     state.actionCollection = null;
+    state.wheelSearch = "";
+    state.rapidFireRecording = false;
     state.wheel.previewing = false;
     state.vibration.testing = false;
     clearTimeout(previewTimer);
@@ -832,6 +1072,11 @@
     renderPage();
   }
 
+  function rememberAction(id) {
+    if (!id || !D.getAction(id)) return;
+    state.recentActions = [id, ...state.recentActions.filter((item) => item !== id)].slice(0, 12);
+  }
+
   function confirmMapping() {
     const layer = currentLayer();
     const map = state.layers[layer.mappingKey];
@@ -843,6 +1088,7 @@
     }
     const actionId = state.pendingAction;
     map[state.selectedKey] = actionId;
+    rememberAction(actionId);
     mirrorSceneLayerIfNeeded(layer.id);
     state.pendingAction = null;
     state.recording = false;
@@ -1042,19 +1288,20 @@
   /* Modals                                                              */
   /* ------------------------------------------------------------------ */
 
-  function modalShell(options) {
-    const tone = options.tone || "gold";
-    return `
-      <div class="modal-backdrop">
-        <div class="modal-card tone-${tone}${options.wide ? " is-wide" : ""}" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+function modalShell(options) {
+  const tone = options.tone || "gold";
+  const footer = options.footer ? `<div class="modal-footer">${options.footer}</div>` : "";
+  return `
+  <div class="modal-backdrop">
+  <div class="modal-card tone-${tone}${options.wide ? " is-wide" : ""}${options.extraClass ? " " + options.extraClass : ""}" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
           <button class="modal-close" type="button" data-op="close-modal" aria-label="关闭弹窗">${icon("x")}</button>
           <div class="modal-icon">${icon(options.iconName || "info")}</div>
           <span class="modal-eyebrow">${V.esc(options.eyebrow || "NOTICE")}</span>
-          <h2 id="modalTitle">${V.esc(options.title)}</h2>
-          <div class="modal-body">${options.body || ""}</div>
-          <div class="modal-footer">${options.footer || ""}</div>
-        </div>
-      </div>`;
+  <h2 id="modalTitle">${V.esc(options.title)}</h2>
+  <div class="modal-body">${options.body || ""}</div>
+  ${footer}
+  </div>
+  </div>`;
   }
 
   function openModal(html, context) {
@@ -1071,14 +1318,693 @@
 
   function closeModal() {
     if (!modalRoot.classList.contains("is-open")) return;
+    const closingContext = modalContext;
     modalRoot.classList.remove("is-open");
     modalRoot.innerHTML = "";
     modalContext = null;
     pendingSaveMode = null;
     pendingSchemeTarget = null;
+    if (closingContext && closingContext.type === "first-run-guide") markGuideSeen();
     if (lastFocused && document.contains(lastFocused) && typeof lastFocused.focus === "function") {
       lastFocused.focus({ preventScroll: true });
     }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* New in this iteration: core switch, guide and rapid-fire controls    */
+  /* ------------------------------------------------------------------ */
+
+  const GUIDE_STEPS = [
+    {
+      title: "先备份键鼠设置",
+      body: "点「核心设置」备份键鼠方案，防止覆盖键鼠设置。",
+      targets: ["#coreSettingsBtn"]
+    },
+    {
+      title: "选择手柄类型",
+      body: "在「手柄类型」中选择自己的手柄类别。",
+      targets: [".field-device"]
+    },
+    {
+      title: "设置按键映射",
+      body: "按标记数字 2–5。不按键时、城镇/副本不同；按住扳机、换键映射",
+      targets: [".page-mapping .mapping-grid", '.side-nav .nav-item[data-page="mapping"]'],
+      page: "mapping",
+      tipPlacement: "above"
+    },
+    {
+      title: "设置摇杆轮盘",
+      body: "按标记数字 2–4。轮盘用于便捷使用系统功能。",
+      targets: [".page-wheel .wheel-top-grid", '.side-nav .nav-item[data-page="wheel"]'],
+      page: "wheel",
+      tipPlacement: "above"
+    },
+    {
+      title: "场景与扩展",
+      body: "按键太多？开启游戏内提示浮层，随时提醒。",
+      targets: [
+        ".page-scene .overlay-card",
+        '.side-nav .nav-item[data-page="scene"]'
+      ],
+      page: "scene",
+      tipPlacement: "above"
+    },
+    {
+      title: "更多功能",
+      body: "还有连发、震动等更多功能可以设置。",
+      targets: [
+        '.side-nav .nav-item[data-page="rapidfire"]',
+        '.side-nav .nav-item[data-page="vibration"]'
+      ],
+      tipPlacement: "right"
+    },
+    {
+      title: "保存当前方案",
+      body: "依次设置后，点右下角保存；其余可跟随默认。",
+      targets: [".status-actions"]
+    }
+  ];
+
+  function syncGuideToggle() {
+    const button = $("#guideToggleBtn");
+    if (!button) return;
+    const active = Boolean(state.guideActive);
+    const label = $("#guideToggleLabel");
+    const iconHost = $("#guideToggleIcon");
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", active ? "true" : "false");
+    button.title = active ? "退出当前新手向导" : "开启新手向导";
+    button.setAttribute("aria-label", active ? "我已熟悉，退出新手向导" : "新手向导，开启指引");
+    if (label) label.textContent = active ? "我已熟悉" : "新手向导";
+    if (iconHost && iconHost.dataset.iconState !== (active ? "check" : "book")) {
+      iconHost.innerHTML = icon(active ? "check" : "book");
+      iconHost.dataset.iconState = active ? "check" : "book";
+    }
+  }
+
+  function renderGuideOverlay() {
+    const root = $("#guideRoot");
+    const shell = $("#appShell");
+    if (!root || !shell) return;
+    if (!state.guideActive) {
+      root.classList.remove("is-open", "is-final");
+      root.innerHTML = "";
+      root.setAttribute("aria-hidden", "true");
+      root.removeAttribute("role");
+      root.removeAttribute("aria-modal");
+      shell.classList.remove("is-guide-active", "is-guide-final");
+      return;
+    }
+    const stepIndex = Math.max(0, Math.min(GUIDE_STEPS.length - 1, Number(state.guideStep) || 0));
+    const step = GUIDE_STEPS[stepIndex];
+    const targets = step.targets.map((selector) => $(selector)).filter(Boolean);
+    if (!targets.length) return;
+    const shellRect = shell.getBoundingClientRect();
+    const targetRects = targets.map((target) => target.getBoundingClientRect());
+    const pad = 5;
+    const spotlightBoxes = targetRects.map((rect) => ({
+      left: rect.left - shellRect.left - pad,
+      top: rect.top - shellRect.top - pad,
+      width: rect.right - rect.left + pad * 2,
+      height: rect.bottom - rect.top + pad * 2
+    }));
+    const anchor = spotlightBoxes[0];
+    const left = anchor.left;
+    const top = anchor.top;
+    const width = anchor.width;
+    const height = anchor.height;
+    const group = {
+      left: Math.min(...spotlightBoxes.map((box) => box.left)),
+      top: Math.min(...spotlightBoxes.map((box) => box.top)),
+      right: Math.max(...spotlightBoxes.map((box) => box.left + box.width)),
+      bottom: Math.max(...spotlightBoxes.map((box) => box.top + box.height))
+    };
+    const tipWidth = 404;
+    const margin = 12;
+    const safeLeft = Math.max(margin, Math.min(left, Math.max(margin, shellRect.width - tipWidth - margin)));
+    const belowTop = top + height + 14;
+    const safeTop = Math.min(belowTop, Math.max(margin, shellRect.height - 220));
+    const tipPlacement = step.tipPlacement || "auto";
+    const initialLeft =
+      tipPlacement === "right"
+        ? Math.min(Math.max(margin, group.right + 14), Math.max(margin, shellRect.width - tipWidth - margin))
+        : safeLeft;
+    const initialTop = tipPlacement === "above" ? Math.max(margin, top - 190) : tipPlacement === "right" ? group.top : safeTop;
+    const hasPrevious = stepIndex > 0;
+    const hasNext = stepIndex < GUIDE_STEPS.length - 1;
+    const isFinalStep = stepIndex === GUIDE_STEPS.length - 1;
+    const dimWidth = Math.max(1, Math.round(shellRect.width));
+    const dimHeight = Math.max(1, Math.round(shellRect.height));
+    root.innerHTML = `
+      <svg class="guide-dim" width="100%" height="100%" viewBox="0 0 ${dimWidth} ${dimHeight}" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <mask id="guideHoleMask" maskUnits="userSpaceOnUse" x="0" y="0" width="${dimWidth}" height="${dimHeight}">
+            <rect x="0" y="0" width="${dimWidth}" height="${dimHeight}" fill="white"/>
+            ${spotlightBoxes
+              .map(
+                (box) =>
+                  `<rect x="${box.left.toFixed(1)}" y="${box.top.toFixed(1)}" width="${box.width.toFixed(1)}" height="${box.height.toFixed(1)}" rx="15" fill="black"/>`
+              )
+              .join("")}
+          </mask>
+        </defs>
+        <rect x="0" y="0" width="${dimWidth}" height="${dimHeight}" fill="rgba(3,4,6,0.78)" mask="url(#guideHoleMask)"/>
+      </svg>
+      ${spotlightBoxes
+        .map(
+          (box) =>
+            `<div class="guide-spotlight" style="left:${box.left.toFixed(1)}px;top:${box.top.toFixed(1)}px;width:${box.width.toFixed(1)}px;height:${box.height.toFixed(1)}px"></div>`
+        )
+        .join("")}
+    <div class="guide-tip${isFinalStep ? " is-final" : ""}" style="left:${initialLeft.toFixed(1)}px;top:${initialTop.toFixed(1)}px;width:${tipWidth}px">
+        <button class="guide-tip-close" type="button" data-guide-action="close" aria-label="关闭新手向导" title="关闭新手向导">${icon("x")}</button>
+        <span class="guide-tip-kicker">${icon("book")}<span>GUIDE · ${String(stepIndex + 1).padStart(2, "0")} / ${String(GUIDE_STEPS.length).padStart(2, "0")}</span></span>
+        <b>${V.esc(step.title)}</b>
+        <p>${V.esc(step.body)}</p>
+        <div class="guide-tip-foot">
+          <span class="guide-tip-close-note${isFinalStep ? " is-final" : ""}">${icon(isFinalStep ? "checkCircle" : "info")}<span>点右上角「我已熟悉」关闭</span></span>
+          <div class="guide-tip-actions">
+            ${hasPrevious ? `<button class="guide-step-btn" type="button" data-guide-action="prev" aria-label="上一步">${icon("arrowLeft")}<span>上一步</span></button>` : ""}
+            ${hasNext ? `<button class="guide-step-btn is-primary" type="button" data-guide-action="next" aria-label="下一步"><span>下一步</span>${icon("arrowRight")}</button>` : ""}
+          </div>
+        </div>
+      </div>`;
+    const tipNode = root.querySelector(".guide-tip");
+    if (tipNode) {
+      const tipHeight = tipNode.offsetHeight;
+      if (tipPlacement === "above") {
+        const finalTop = Math.max(margin, top - tipHeight - 4);
+        tipNode.style.top = `${finalTop.toFixed(1)}px`;
+        tipNode.classList.add("is-above");
+      } else if (tipPlacement === "right") {
+        const finalLeft = Math.min(Math.max(margin, group.right + 14), Math.max(margin, shellRect.width - tipWidth - margin));
+        const finalTop = Math.max(
+          margin,
+          Math.min(
+            group.top + (group.bottom - group.top - tipHeight) / 2,
+            Math.max(margin, shellRect.height - tipHeight - margin)
+          )
+        );
+        tipNode.style.left = `${finalLeft.toFixed(1)}px`;
+        tipNode.style.top = `${finalTop.toFixed(1)}px`;
+        tipNode.classList.add("is-right");
+      } else {
+        const placeAbove = belowTop + tipHeight > shellRect.height - margin;
+        const finalTop = placeAbove
+          ? Math.max(margin, top - tipHeight - 4)
+          : Math.min(belowTop, Math.max(margin, shellRect.height - tipHeight - margin));
+        tipNode.style.top = `${finalTop.toFixed(1)}px`;
+        tipNode.classList.toggle("is-above", placeAbove);
+      }
+    }
+    root.classList.add("is-open");
+    root.dataset.step = String(stepIndex + 1);
+    root.classList.toggle("is-final", isFinalStep);
+    root.setAttribute("aria-hidden", "false");
+    root.setAttribute("role", "dialog");
+    root.setAttribute("aria-modal", "true");
+    root.setAttribute("aria-label", "新手向导");
+    shell.classList.add("is-guide-active");
+    shell.classList.toggle("is-guide-final", isFinalStep);
+  }
+
+  function setGuideStep(index) {
+    if (!state.guideActive) return;
+    state.guideStep = Math.max(0, Math.min(GUIDE_STEPS.length - 1, Number(index) || 0));
+    const step = GUIDE_STEPS[state.guideStep];
+    if (step.page && state.page !== step.page) changePage(step.page);
+    renderGuideOverlay();
+  }
+
+  function applyGuidePagePath(upToIndex) {
+    GUIDE_STEPS.slice(0, Math.max(0, upToIndex) + 1).forEach((step) => {
+      if (step.page && state.page !== step.page) changePage(step.page);
+    });
+  }
+
+  function setGuideActive(active) {
+    const next = Boolean(active);
+    if (next && !state.guideActive) {
+      state.guideReturnPage = state.page;
+      state.guideStep = 0;
+      state.guideActive = true;
+      markGuideSeen();
+      if (state.page !== "mapping") changePage("mapping");
+      syncGuideToggle();
+      renderGuideOverlay();
+      return;
+    }
+    if (!next && state.guideActive) {
+      const returnPage = state.guideReturnPage;
+      state.guideActive = false;
+      state.guideStep = 0;
+      state.guideReturnPage = null;
+      syncGuideToggle();
+      if (returnPage && PAGE_NAMES[returnPage] && returnPage !== state.page) changePage(returnPage);
+      renderGuideOverlay();
+      return;
+    }
+    syncGuideToggle();
+    renderGuideOverlay();
+  }
+
+  function openFirstRunPrompt() {
+    openModal(
+      modalShell({
+        tone: "gold",
+        iconName: "book",
+        eyebrow: "FIRST RUN · GETTING STARTED",
+        title: "首次打开新手教程",
+        body: `
+          <p>检测到这是首次打开配置中心。你可以先打开「新手向导」完成基础设置，也可以关闭提示后直接进入主界面。</p>
+          <div class="modal-callout is-soft">${icon("info")}<span>关闭即标记为「我已熟悉」并进入主界面；标记会保留在本机，之后仍可从右上角「新手向导」重新打开。</span></div>`,
+        footer: `
+          <button class="btn btn-outline" type="button" data-op="close-modal">关闭</button>
+          <button class="btn btn-primary" type="button" data-op="open-guide-from-prompt" data-autofocus>${icon("book")}<span>打开</span></button>`,
+        extraClass: "first-run-modal"
+      }),
+      { type: "first-run-guide" }
+    );
+  }
+
+  function openCoreSwitchModal() {
+    const keyboardMode = state.coreSwitch.mode === "keyboard";
+    const backupReady = Boolean(state.coreSwitch.keyboardBackup);
+    const backupCode = backupReady ? state.coreSwitch.keyboardBackupCode : null;
+    const modeLabel = CORE_MODE_LABELS[keyboardMode ? "keyboard" : "controller"];
+    const refreshNote = lastCoreRefreshAt
+      ? `<span class="core-refresh-note">${icon("clock")} 上次刷新 ${formatClock(lastCoreRefreshAt)}</span>`
+      : "";
+    openModal(
+  modalShell({
+    wide: true,
+    extraClass: "core-settings-card",
+        tone: "gold",
+        iconName: "swap",
+        eyebrow: "CORE SETTINGS · KEYBOARD BACKUP & INPUT MODE",
+        title: "账号游戏系统按键一键切换（键鼠 ↔ 手柄）",
+        body: `
+          <div class="core-switch">
+            <div class="core-switch-overview">
+              <div class="core-account">
+                <span class="core-account-icon">${icon("user")}</span>
+                <div><small>当前单机账号</small><b>月城雪兔</b><span>本机配置档案</span></div>
+              </div>
+              <div class="core-mode${keyboardMode ? " is-keyboard" : " is-controller"}">
+                <div class="core-mode-status"><small>当前模式</small><span class="core-mode-current">当前使用</span></div>
+                <b>${V.esc(modeLabel)}</b>
+              </div>
+            </div>
+            <div class="core-backup-strip${backupReady ? " is-ready" : " is-missing"}">
+              <span class="core-backup-icon">${icon("save")}</span>
+              <div class="core-backup-copy"><small>键鼠方案备份</small><b>${backupReady ? "可用" : "尚未备份"}</b></div>
+              <div class="core-backup-code${backupCode ? " is-ready" : " is-empty"}">
+                ${backupCode
+                  ? `<b>K 前缀 · 键鼠备份码</b><small title="${V.esc(backupCode)}">${backupCode.length} 字符 · 跨账号 / 跨机器可用</small>`
+                  : `<small>生成后显示 K 前缀与码长</small>`}
+              </div>
+              <span class="core-backup-meta">${backupReady ? (state.coreSwitch.keyboardBackupUpdatedAt ? `最近更新 ${formatTime(new Date(state.coreSwitch.keyboardBackupUpdatedAt))}` : "初始备份") : "尚未创建备份"}</span>
+            </div>
+            <div class="core-action-grid">
+              <button class="core-action-btn" type="button" data-op="core-switch-controller"${keyboardMode ? "" : " disabled"}>
+                ${icon("gamepad")}<span>切至手柄按键配置</span>
+              </button>
+              <button class="core-action-btn" type="button" data-op="core-switch-keyboard"${keyboardMode || !backupReady ? " disabled" : ""}>
+                ${icon("keyboard")}<span>切回键鼠按键配置</span>
+              </button>
+              <button class="core-action-btn" type="button" data-op="core-keyboard-backup-code">
+                ${icon("save")}<span>生成键鼠备份码</span>
+              </button>
+              <button class="core-action-btn" type="button" data-op="core-keyboard-import-code">
+                ${icon("upload")}<span>导入键鼠备份码</span>
+              </button>
+              <button class="core-action-btn" type="button" data-op="core-refresh">
+                ${icon("rotateCcw")}<span>刷新</span>
+              </button>
+            </div>
+            <p class="core-switch-help">${keyboardMode ? "当前使用键鼠按键配置；可生成或导入备份码，或切回手柄按键配置。" : "核心用途是备份键鼠方案；键鼠备份码以 K 开头，手柄方案备份码以 C 开头。"}</p>
+  <div class="modal-callout is-soft" data-ui-only="prototype">${icon("info")}<span>界面原型：这里只模拟状态切换并保存本机偏好，不会改写真实账号、系统按键或硬件配置。${lastCoreRefreshAt ? " " + refreshNote : ""}</span></div>
+  </div>`
+  }),
+  { type: "core-switch" }
+  );
+}
+
+function openAboutModal() {
+  openModal(
+    modalShell({
+      iconName: "crescent",
+      eyebrow: "OPEN SOURCE · COLUMN · CREDIT",
+      title: "开源与专栏",
+      extraClass: "about-creator-card",
+      body: `
+        <div class="about-creator">
+          <p class="about-creator-lead">开源仓库与专栏内容，欢迎查阅与交流。</p>
+          <a class="about-link" href="https://github.com/yukitomega/DNF_PC_60_Controller_UI" target="_blank" rel="noopener noreferrer" aria-label="GitHub 开源仓库（在新窗口打开）">
+            <span class="about-link-icon">${icon("terminal")}</span>
+            <span class="about-link-copy">
+              <span class="about-link-eyebrow">GITHUB · OPEN SOURCE</span>
+              <strong>GitHub 开源仓库</strong>
+              <small>github.com/yukitomega/DNF_PC_60_Controller_UI</small>
+            </span>
+            <span class="about-link-arrow" aria-hidden="true">${icon("arrowRight")}</span>
+          </a>
+          <a class="about-link" href="https://www.bilibili.com/opus/1287286150611861513" target="_blank" rel="noopener noreferrer" aria-label="B站专栏（在新窗口打开）">
+            <span class="about-link-icon">${icon("book")}</span>
+            <span class="about-link-copy">
+              <span class="about-link-eyebrow">BILIBILI · COLUMN</span>
+              <strong>B站专栏</strong>
+              <small>bilibili.com/opus/1287286150611861513</small>
+            </span>
+            <span class="about-link-arrow" aria-hidden="true">${icon("arrowRight")}</span>
+          </a>
+          <div class="about-credit">
+            <span class="about-credit-mark">${icon("crescent")}</span>
+            <span class="about-credit-copy">
+              <small>DESIGN · PROTOTYPE</small>
+              <b>月城雪兔制作</b>
+            </span>
+          </div>
+        </div>`
+    }),
+    { type: "about-creator" }
+  );
+}
+
+function switchCoreMode(mode, options) {
+    const opts = options || {};
+    const target = mode === "keyboard" ? "keyboard" : "controller";
+    if (target === "keyboard" && !state.coreSwitch.keyboardBackup) {
+      toast("尚未保存键鼠方案备份，请先在键鼠模式下更新备份", "warn");
+      return false;
+    }
+    if (state.coreSwitch.mode === target) {
+      if (opts.notifySame) toast(`当前已是「${CORE_MODE_LABELS[target]}」`, "info");
+      return false;
+    }
+    state.coreSwitch = writeCoreSwitchPreference(Object.assign({}, state.coreSwitch, { mode: target }));
+    renderTopbar();
+    if (modalRoot.classList.contains("is-open") && modalContext && modalContext.type === "core-switch") {
+      openCoreSwitchModal();
+    }
+  toast(
+    /* Prototype-only wording: strip the (原型模拟) suffix in the production host. */
+    opts.message || `已切换至「${CORE_MODE_LABELS[target]}」（原型模拟）· 键鼠方案备份保留`,
+      opts.tone || "success"
+    );
+    return true;
+  }
+
+  function handleGameInputDevice(source, options) {
+    const target = source === "keyboard" ? "keyboard" : source === "controller" ? "controller" : null;
+    if (!target) return false;
+    const opts = Object.assign({}, options || {});
+    const sourceLabel = target === "controller" ? "手柄" : "键鼠";
+    opts.message = opts.message || `检测到${sourceLabel}输入 · 已自动切换至「${CORE_MODE_LABELS[target]}」`;
+    opts.origin = opts.origin || "game-input";
+    return switchCoreMode(target, opts);
+  }
+
+  function openKeyboardBackupCodeModal() {
+    const code = createKeyboardBackupCode(state.keyboardScheme);
+    const boundCount = state.keyboardScheme.filter(Boolean).length;
+    state.coreSwitch = writeCoreSwitchPreference(
+      Object.assign({}, state.coreSwitch, {
+        keyboardBackup: true,
+        keyboardBackupUpdatedAt: Date.now(),
+        keyboardBackupCode: code
+      })
+    );
+    renderTopbar();
+    openModal(
+      modalShell({
+        tone: "gold",
+        iconName: "keyboard",
+        eyebrow: "BACKUP KEYBOARD SCHEME CODE",
+        title: "备份键鼠方案",
+        wide: true,
+        body: `
+          <p>下面是以 <b>K</b> 开头的键鼠方案备份码，可跨账号 / 跨机器导入；与以 <b>C</b> 开头的手柄方案备份码不通用。</p>
+          <div class="backup-code-head"><span>键鼠方案备份码 · K 前缀</span><small>${code.length} 字符 · 紧凑编码 · 内置校验</small></div>
+          <textarea class="backup-code" id="keyboardBackupCode" rows="6" readonly spellcheck="false" aria-label="键鼠方案备份码">${V.esc(code)}</textarea>
+          <div class="modal-callout is-soft">${icon("info")}<span>包含 ${KEYBOARD_SCHEME_ACTIONS.length} 项动作的键盘 / 鼠标键位，其中已绑定 ${boundCount} 项、未绑定 ${KEYBOARD_SCHEME_ACTIONS.length - boundCount} 项。此码只在键鼠方案中使用，不改变手柄方案。</span></div>`,
+        footer: `
+          <button class="btn btn-outline" type="button" data-op="close-modal">关闭</button>
+          <button class="btn btn-primary" type="button" data-op="copy-keyboard-backup-code" data-autofocus>${icon("copy")}<span>复制备份码</span></button>`
+      }),
+      { type: "keyboard-backup" }
+    );
+    toast("键鼠方案备份码已生成（K 前缀）· 最近更新已刷新", "success");
+  }
+
+  function openKeyboardImportModal() {
+    openModal(
+      modalShell({
+        tone: "gold",
+        iconName: "upload",
+        eyebrow: "IMPORT KEYBOARD SCHEME CODE",
+        title: "导入键鼠备份码",
+        wide: true,
+        body: `
+          <p>粘贴以 <b>K</b> 开头的键鼠方案备份码。代码可跨账号、跨机器使用；导入后会替换当前键鼠方案并切换到键鼠按键配置。</p>
+          <div class="backup-code-head"><span>键鼠方案备份码 · K 前缀</span><small>不与手柄方案 C 码通用 · 内置校验</small></div>
+          <textarea class="backup-code is-input" id="keyboardImportCode" rows="6" placeholder="在此粘贴 K 开头的键鼠备份码…" spellcheck="false" aria-label="导入的键鼠备份码"></textarea>
+          <p class="modal-error" id="keyboardImportError" role="alert"></p>
+          <div class="modal-callout is-soft">${icon("info")}<span>以 C 开头的是手柄方案备份码，不能在这里使用；手柄方案与自定义方案不会被改动。</span></div>`,
+        footer: `
+          <button class="btn btn-outline" type="button" data-op="close-modal">取消</button>
+          <button class="btn btn-primary" type="button" data-op="do-import-keyboard-backup">${icon("upload")}<span>解码并导入</span></button>`
+      }),
+      { type: "keyboard-import" }
+    );
+    window.setTimeout(() => {
+      const input = $("#keyboardImportCode");
+      if (input) input.focus();
+    }, 50);
+  }
+
+  function showKeyboardImportError(message) {
+    const errorEl = $("#keyboardImportError");
+    if (errorEl) {
+      errorEl.textContent = message;
+      errorEl.classList.add("is-visible");
+    }
+    const input = $("#keyboardImportCode");
+    if (input) input.focus();
+  }
+
+  function doImportKeyboardBackup() {
+    const input = $("#keyboardImportCode");
+    if (!input) return;
+    try {
+      const payload = decodeKeyboardBackupCode(input.value);
+      state.keyboardScheme = writeKeyboardSchemePreference(payload.scheme);
+      const code = createKeyboardBackupCode(state.keyboardScheme);
+      state.coreSwitch = writeCoreSwitchPreference(
+        Object.assign({}, state.coreSwitch, {
+          mode: "keyboard",
+          keyboardBackup: true,
+          keyboardBackupUpdatedAt: Date.now(),
+          keyboardBackupCode: code
+        })
+      );
+      closeModal();
+      renderTopbar();
+      renderSidebar();
+      renderPage();
+      const boundCount = state.keyboardScheme.filter(Boolean).length;
+      toast(`已导入键鼠方案备份码（K 前缀）· ${boundCount} 项键位 · 已切换至键鼠按键配置`, "success");
+    } catch (error) {
+      showKeyboardImportError(error.message || "键鼠备份码导入失败");
+    }
+  }
+
+  function refreshCoreSwitch() {
+    state.coreSwitch = readCoreSwitchPreference();
+    lastCoreRefreshAt = new Date();
+    renderTopbar();
+    openCoreSwitchModal();
+    toast("已刷新账号按键状态 · 重新读取本机偏好", "info");
+  }
+
+  function rapidFireFilledCount() {
+    return state.rapidFire.pool.filter(Boolean).length;
+  }
+
+  function commitRapidFire(patch) {
+    const before = JSON.stringify(RF.normalize(state.rapidFire));
+    const next = RF.normalize(Object.assign({}, state.rapidFire, patch));
+    state.rapidFire = next;
+    if (JSON.stringify(next) !== before) markDirty();
+    return state.rapidFire;
+  }
+
+  function toggleRapidFire() {
+    const next = commitRapidFire({ enabled: !state.rapidFire.enabled });
+    renderPage();
+  toast(
+    /* Prototype-only wording: strip the (原型状态) suffix in the production host. */
+    next.enabled
+        ? `原生连发已开启（原型状态）· ${next.frequencyHz} Hz · 保存方案后写入`
+        : "原生连发已关闭（原型状态）· 保存方案后写入",
+      next.enabled ? "success" : "info"
+    );
+  }
+
+  function toggleRapidFireHotkeyRecording() {
+    if (state.rapidFireRecording) {
+      state.rapidFireRecording = false;
+      renderPage();
+      toast("已取消键位热键录制", "info");
+      return;
+    }
+    state.rapidFireRecording = true;
+    renderPage();
+    toast("键位热键录制中：请按下键盘按键，Esc 取消", "info");
+  }
+
+  function cancelRapidFireHotkeyRecording(message) {
+    if (!state.rapidFireRecording) return;
+    state.rapidFireRecording = false;
+    renderPage();
+    if (message) toast(message, "info");
+  }
+
+  function handleRapidFireHotkeyKeydown(event) {
+    if (!state.rapidFireRecording) return false;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      cancelRapidFireHotkeyRecording("已取消键位热键录制");
+      return true;
+    }
+    if (event.repeat) {
+      event.preventDefault();
+      return true;
+    }
+    event.preventDefault();
+    const captured = RF.hotkeyFromEvent(event);
+    if (captured.pending) return true;
+    if (!captured.ok) {
+      toast(captured.message || "该键盘按键暂不支持，请换一个键位", "warn");
+      return true;
+    }
+    state.rapidFireRecording = false;
+    commitRapidFire({ hotkey: captured.hotkey });
+    renderPage();
+    toast(`键位热键已设为 ${RF.formatHotkey(captured.hotkey)} · 保存方案后生效`, "success");
+    return true;
+  }
+
+  function clearRapidFireHotkey() {
+    if (!state.rapidFire.hotkey) return false;
+    state.rapidFireRecording = false;
+    commitRapidFire({ hotkey: null });
+    renderPage();
+    toast("键位热键已清除", "info");
+    return true;
+  }
+
+  function setRapidFirePoolKey(index, key) {
+    if (!Number.isInteger(index) || index < 0 || index > 7) return false;
+    if (key == null || key === "") return clearRapidFirePoolKey(index);
+    const valid = new Set(
+      (window.getControllerSpec(state.device).hotspots || [])
+        .map((item) => item.key)
+        .concat(RF.defaults().pool)
+    );
+    if (!valid.has(key)) return false;
+    const pool = state.rapidFire.pool.slice();
+    const other = pool.indexOf(key);
+    if (other >= 0) {
+      if (other !== index) {
+        renderPage();
+        toast(`按键「${V.keyLabel(state, key)}」已在槽位 ${String(other + 1).padStart(2, "0")} 使用，不能重复设置`, "warn");
+      }
+      return false;
+    }
+    pool[index] = key;
+    commitRapidFire({ pool });
+    renderPage();
+    toast(`连发池槽位 ${String(index + 1).padStart(2, "0")} 已设为 ${V.keyLabel(state, key)} · 保存方案后生效`, "info");
+    return true;
+  }
+
+  function clearRapidFirePoolKey(index) {
+    if (!Number.isInteger(index) || index < 0 || index > 7) return false;
+    if (state.rapidFire.pool[index] == null) return false;
+    const pool = state.rapidFire.pool.slice();
+    pool[index] = null;
+    commitRapidFire({ pool });
+    renderPage();
+    toast(`连发池槽位 ${String(index + 1).padStart(2, "0")} 已清空 · 保存方案后生效`, "info");
+    return true;
+  }
+
+  function syncRapidFireFrequencyDom() {
+    const value = state.rapidFire.frequencyHz;
+    const label = $("#rapidFireFrequencyValue");
+    if (label) label.textContent = String(value);
+    const range = $("#rapidFireFrequencyRange");
+    if (range) range.value = String(value);
+    const input = $("#rapidFireFrequencyInput");
+    if (input) input.value = String(value);
+    $$('[data-op="rapidfire-set-frequency"]').forEach((button) => {
+      button.classList.toggle("is-active", Number(button.dataset.frequency) === value);
+      button.setAttribute("aria-pressed", Number(button.dataset.frequency) === value ? "true" : "false");
+    });
+  }
+
+  function setRapidFireFrequency(raw, options) {
+    const opts = options || {};
+    const text = String(raw == null ? "" : raw).trim();
+    const numeric = text === "" ? NaN : Number(text);
+    const fallback = RF.FREQUENCY.defaultValue;
+    const clamped = RF.clampFrequency(numeric, fallback);
+    const adjusted =
+      !Number.isFinite(numeric) ||
+      numeric < RF.FREQUENCY.min ||
+      numeric > RF.FREQUENCY.max ||
+      numeric !== clamped;
+    commitRapidFire({ frequencyHz: clamped });
+    if (opts.render === false) syncRapidFireFrequencyDom();
+    else renderPage();
+    if (opts.toast) {
+      toast(
+        adjusted
+          ? `连发频率范围为 ${RF.FREQUENCY.min}–${RF.FREQUENCY.max} Hz，已调整为 ${clamped} Hz`
+          : `连发频率已设为 ${clamped} Hz`,
+        adjusted ? "warn" : "info"
+      );
+    }
+    return { frequencyHz: clamped, adjusted };
+  }
+
+  function promptRapidFireReset() {
+    openModal(
+      modalShell({
+        tone: "warn",
+        iconName: "rotateCcw",
+        eyebrow: "RESET RAPID FIRE",
+        title: "重置当前方案的连发配置？",
+        body: `
+          <p>会恢复当前方案内的连发设置：运行开关关闭、键位热键清空、连发池恢复默认前三个按键其余为空、连发频率恢复 ${RF.FREQUENCY.defaultValue} Hz。</p>
+          <div class="modal-callout">${icon("bolt")}<span>只重置当前方案的连发设置，不会改动手柄类型、方案中的按键 / 轮盘 / 场景 / 震动，也不会改写原生映射、快捷语或向导。重置会标记为未保存修改。</span></div>`,
+        footer: `
+          <button class="btn btn-outline" type="button" data-op="close-modal" data-autofocus>取消</button>
+          <button class="btn btn-danger-ghost" type="button" data-op="confirm-rapidfire-reset">${icon("rotateCcw")}<span>确认连发重置</span></button>`
+      }),
+      { type: "rapidfire-reset" }
+    );
+  }
+
+  function resetRapidFire() {
+    const wasChanged = !RF.isDefault(state.rapidFire);
+    if (wasChanged) state.rapidFire = RF.defaults();
+    state.rapidFireRecording = false;
+    if (wasChanged) markDirty();
+    closeModal();
+    renderPage();
+    toast(wasChanged ? "当前方案的连发配置已重置为默认 · 待保存" : "当前方案已是默认连发配置", wasChanged ? "success" : "info");
   }
 
   /* ------------------------------------------------------------------ */
@@ -1609,8 +2535,15 @@
     const config = payload.c;
     const strengthIndex = D.STRENGTH_LEVELS.findIndex((level) => level.id === config.vibration.strength);
     if (strengthIndex < 0) throw new Error("当前配置包含无法识别的震动强度");
+    const rapidFire = RF.normalize(config.rapidFire);
+    const rapidFireCustom = !RF.isDefault(rapidFire);
+    if (rapidFireCustom) {
+      rapidFire.pool.forEach((key) => {
+        if (key != null && !BACKUP_BUTTON_INDEX.has(key)) throw new Error("当前连发设置包含无法编码的按键");
+      });
+    }
     const flags =
-      NEW_BACKUP_HEADER_TAG |
+      (rapidFireCustom ? NEW_BACKUP_HEADER_TAG_RAPID : NEW_BACKUP_HEADER_TAG) |
       (config.engine === "classic" ? 1 : 0) |
       (config.vibration.enabled ? 2 : 0) |
       ((strengthIndex & 3) << 2);
@@ -1704,6 +2637,17 @@
       writer.write(encodeDiscrete(scene.overlayScale, 40, 100, 1), 7);
     }
 
+    if (rapidFireCustom) {
+      writer.write(rapidFire.enabled ? 1 : 0, 1);
+      rapidFire.pool.forEach((key) => {
+        writer.write(key == null ? 0 : BACKUP_BUTTON_INDEX.get(key) + 1, 5);
+      });
+      writer.write(rapidFire.frequencyHz - RF.FREQUENCY.min, 5);
+      const encodedHotkey = RF.encodeHotkey(rapidFire.hotkey);
+      writer.write(encodedHotkey.keyIndex, 6);
+      writer.write(encodedHotkey.modifiers, 4);
+    }
+
     const fields = writer.finish();
     const body = new Uint8Array(2 + nameBytes.length + fields.length);
     body[0] = flags;
@@ -1722,7 +2666,11 @@
     if (nameBytes.length > 80) throw new Error("方案名称过长，无法编码备份");
     const withName = encodeNewBackupWithName(payload, nameBytes);
     if (withName.length <= NEW_BACKUP_MAX_CHARS || nameBytes.length === 0) return withName;
-    return encodeNewBackupWithName(payload, new Uint8Array(0));
+    const compact = encodeNewBackupWithName(payload, new Uint8Array(0));
+    if (compact.length > NEW_BACKUP_MAX_CHARS) {
+      throw new Error("当前方案映射过于密集且包含自定义连发设置，备份码会超过 200 字符上限；请减少映射或恢复默认连发后再导出");
+    }
+    return compact;
   }
 
   function decodeNewBackup(compact) {
@@ -1742,7 +2690,10 @@
     if (diff !== 0) throw new Error("备份码校验失败：内容可能被修改，或不是由本工具生成");
 
     const flags = body[0];
-    if ((flags & 0xf0) !== NEW_BACKUP_HEADER_TAG) throw new Error("备份码格式不正确或版本无法识别");
+    const headerTag = flags & 0xf0;
+    if (headerTag !== NEW_BACKUP_HEADER_TAG && headerTag !== NEW_BACKUP_HEADER_TAG_RAPID) {
+      throw new Error("备份码格式不正确或版本无法识别");
+    }
     const strengthIndex = (flags >> 2) & 3;
     if (strengthIndex >= D.STRENGTH_LEVELS.length) throw new Error("备份内容包含无法识别的震动强度");
     const nameLength = body[1];
@@ -1855,6 +2806,25 @@
       });
       scene.overlayScale = decodeDiscrete(reader.read(7), 40, 1);
     }
+    let rapidFire = RF.defaults();
+    if (headerTag === NEW_BACKUP_HEADER_TAG_RAPID) {
+      const enabled = reader.read(1) === 1;
+      const pool = Array.from({ length: 8 }, () => {
+        const poolIndex = reader.read(5);
+        if (poolIndex === 0) return null;
+        if (poolIndex > BACKUP_BUTTON_KEYS.length) throw new Error("备份码包含无法识别的连发按键");
+        return BACKUP_BUTTON_KEYS[poolIndex - 1];
+      });
+      const frequencyHz = decodeDiscrete(reader.read(5), RF.FREQUENCY.min, 1);
+      const keyIndex = reader.read(6);
+      const modifiers = reader.read(4);
+      rapidFire = RF.normalize({
+        enabled,
+        pool,
+        frequencyHz,
+        hotkey: RF.decodeHotkey(keyIndex, modifiers)
+      });
+    }
     reader.ensureFinished();
 
     return {
@@ -1865,9 +2835,92 @@
         layers,
         wheel: { triggers, slotsByTrigger, stick },
         scene,
-        vibration: { enabled: Boolean(flags & 2), strength: D.STRENGTH_LEVELS[strengthIndex].id }
+        vibration: { enabled: Boolean(flags & 2), strength: D.STRENGTH_LEVELS[strengthIndex].id },
+        rapidFire
       }
     };
+  }
+
+  function encodeKeyboardBackupScheme(scheme) {
+    const normalized = normalizeKeyboardScheme(scheme);
+    const writer = new BackupBitWriter();
+    const changes = [];
+    KEYBOARD_DEFAULT_BINDINGS.forEach((defaultKey, index) => {
+      const key = normalized[index] || null;
+      const changed = key !== defaultKey;
+      writer.write(changed ? 1 : 0, 1);
+      if (changed) changes.push(key);
+    });
+    changes.forEach((key) => {
+      writer.write(key ? KEYBOARD_KEY_INDEX.get(key) || 0 : 0, 7);
+    });
+    const fields = writer.finish();
+    const body = new Uint8Array(1 + fields.length);
+    body[0] = KEYBOARD_BACKUP_VERSION;
+    body.set(fields, 1);
+    const tag = hmacSha256(NEW_BACKUP_KEY, body).subarray(0, NEW_BACKUP_TAG_BYTES);
+    const bytes = new Uint8Array(body.length + tag.length);
+    bytes.set(body);
+    bytes.set(tag, body.length);
+    const code = KEYBOARD_BACKUP_PREFIX + encodeBackupBase91(bytes);
+    if (code.length > BACKUP_TOTAL_MAX_CHARS) {
+      throw new Error(`键鼠方案备份码超过 ${BACKUP_TOTAL_MAX_CHARS} 字符上限`);
+    }
+    return code;
+  }
+
+  function decodeKeyboardBackupPayload(compact) {
+    if (!compact) throw new Error("键鼠方案备份码格式不正确，请确认完整复制");
+    let bytes = null;
+    try {
+      bytes = decodeBackupBase91(compact);
+    } catch {
+      throw new Error("键鼠方案备份码格式不正确，请确认完整复制");
+    }
+    if (bytes.length < 1 + 11 + NEW_BACKUP_TAG_BYTES) {
+      throw new Error("键鼠方案备份码内容不完整，请确认已完整复制");
+    }
+    const body = bytes.subarray(0, bytes.length - NEW_BACKUP_TAG_BYTES);
+    const tag = bytes.subarray(bytes.length - NEW_BACKUP_TAG_BYTES);
+    const expectedTag = hmacSha256(NEW_BACKUP_KEY, body).subarray(0, NEW_BACKUP_TAG_BYTES);
+    let diff = 0;
+    for (let index = 0; index < NEW_BACKUP_TAG_BYTES; index += 1) diff |= tag[index] ^ expectedTag[index];
+    if (diff !== 0) throw new Error("键鼠方案备份码校验失败：内容可能被修改，或不是由本工具生成");
+    if (body[0] !== KEYBOARD_BACKUP_VERSION) throw new Error("键鼠方案备份码版本无法识别");
+    const reader = new BackupBitReader(body.subarray(1));
+    const scheme = KEYBOARD_DEFAULT_BINDINGS.slice();
+    const changedIndices = [];
+    KEYBOARD_SCHEME_ACTIONS.forEach((id, index) => {
+      if (reader.read(1) === 1) changedIndices.push(index);
+    });
+    changedIndices.forEach((index) => {
+      const keyIndex = reader.read(7);
+      if (keyIndex === 0) {
+        scheme[index] = null;
+      } else if (keyIndex > KEYBOARD_KEY_CATALOG.length) {
+        throw new Error("键鼠方案备份码包含无法识别的键位");
+      } else {
+        scheme[index] = KEYBOARD_KEY_CATALOG[keyIndex - 1];
+      }
+    });
+    reader.ensureFinished();
+    return { v: 1, scheme: normalizeKeyboardScheme(scheme) };
+  }
+
+  function createKeyboardBackupCode(scheme) {
+    return encodeKeyboardBackupScheme(scheme !== undefined ? scheme : state.keyboardScheme);
+  }
+
+  function decodeKeyboardBackupCode(raw) {
+    const compact = String(raw == null ? "" : raw).replace(/\s+/g, "");
+    if (!compact) throw new Error("键鼠方案备份码格式不正确，请确认完整复制");
+    if (compact.startsWith(CONTROLLER_BACKUP_PREFIX)) {
+      throw new Error("你输入的是手柄方案备份码（C 开头），不能导入键鼠方案。请到「方案管理 → 导入方案」使用。");
+    }
+    if (!compact.startsWith(KEYBOARD_BACKUP_PREFIX)) {
+      throw new Error("键鼠方案备份码格式不正确，请确认以 K 开头并完整复制");
+    }
+    return decodeKeyboardBackupPayload(compact.slice(1));
   }
 
   function normalizeWheelSlots(sourceSlots, defaults, allowEmpty = false) {
@@ -2124,7 +3177,7 @@
   function createBackupCode() {
     const active = getActiveScheme();
     const payload = { v: 1, n: active ? active.name : "默认方案键位", c: cloneSnapshot() };
-    return encodeNewBackup(payload);
+    return CONTROLLER_BACKUP_PREFIX + encodeNewBackup(payload);
   }
 
   function decodeLegacyBackupCode(compact) {
@@ -2158,7 +3211,16 @@
 
   function decodeBackupCode(raw) {
     const compact = String(raw == null ? "" : raw).replace(/\s+/g, "");
-    return decodeNewBackup(compact);
+    if (!compact) {
+      throw new Error("备份码格式不正确或校验失败，请确认完整复制；新备份码需以 C（手柄）或 K（键鼠）开头");
+    }
+    if (compact.startsWith(KEYBOARD_BACKUP_PREFIX)) {
+      throw new Error("你输入的是键鼠方案备份码（K 开头），不能导入手柄方案。请到「核心设置 → 导入键鼠备份码」使用。");
+    }
+    if (!compact.startsWith(CONTROLLER_BACKUP_PREFIX)) {
+      throw new Error("备份码格式不正确或校验失败，请确认完整复制；新备份码需以 C（手柄）或 K（键鼠）开头");
+    }
+    return decodeNewBackup(compact.slice(1));
   }
 
   function sanitizeImportedConfig(raw) {
@@ -2169,7 +3231,8 @@
       layers: {},
       wheel: { triggers: {}, slotsByTrigger: {}, stick: {} },
       scene: {},
-      vibration: { enabled: true, strength: "medium" }
+      vibration: { enabled: true, strength: "medium" },
+      rapidFire: RF.defaults()
     };
     const layersSource = source.layers && typeof source.layers === "object" ? source.layers : {};
     D.LAYER_DEFS.forEach((def) => {
@@ -2232,6 +3295,7 @@
     config.vibration.strength = D.STRENGTH_LEVELS.some((level) => level.id === vibrationSource.strength)
       ? vibrationSource.strength
       : "medium";
+    config.rapidFire = RF.normalize(source.rapidFire != null ? source.rapidFire : defaults.rapidFire);
     if (!config.scene.autoSwitch) {
       config.layers.dungeon = JSON.parse(JSON.stringify(config.layers.town));
     }
@@ -2249,10 +3313,10 @@
         title: "备份当前方案",
         wide: true,
         body: `
-          <p>下面是一串精简的可移植备份代码，包含当前方案的全部配置内容（不含顶栏的手柄类型与原生映射）。在另一台机器的同一版本中打开“导入方案”并粘贴，即可还原为新的自定义方案。</p>
-          <div class="backup-code-head"><span>备份代码 · ${V.esc(active ? active.name : "当前方案")}</span><small>${code.length} 字符 · 紧凑编码 · 内置校验</small></div>
+          <p>下面是以 <b>C</b> 开头的可移植手柄方案备份码，包含当前方案的全部配置内容（不含顶栏的手柄类型与原生映射）。可在其他账号或机器上打开“导入方案”并粘贴还原；与以 <b>K</b> 开头的键鼠备份码不通用。</p>
+          <div class="backup-code-head"><span>手柄方案备份码 · C 前缀 · ${V.esc(active ? active.name : "当前方案")}</span><small>${code.length} 字符 · 紧凑编码 · 内置校验</small></div>
           <textarea class="backup-code" id="backupCode" rows="6" readonly spellcheck="false" aria-label="备份代码">${V.esc(code)}</textarea>
-      <div class="modal-callout is-soft">${icon("info")}<span>包含：全部配置层映射、轮盘槽位与触发入口、摇杆手感、场景扩展、快捷菜单、浮层位置 / 透明度 / 双击窗口、ACT12 震动强度${state.dirty ? "；当前还有未保存修改，备份会一并包含当前工作区内容" : ""}。手柄类型与原生映射属于顶栏全局设置，不写入方案。</span></div>`,
+      <div class="modal-callout is-soft">${icon("info")}<span>包含：全部配置层映射、轮盘槽位与触发入口、摇杆手感、场景扩展、快捷菜单、浮层位置 / 透明度 / 双击窗口、ACT12 震动强度、原生连发设置${state.dirty ? "；当前还有未保存修改，备份会一并包含当前工作区内容" : ""}。手柄类型与原生映射属于顶栏全局设置，不写入方案。</span></div>`,
         footer: `
           <button class="btn btn-outline" type="button" data-op="close-modal">关闭</button>
           <button class="btn btn-primary" type="button" data-op="copy-backup-code" data-autofocus>${icon("copy")}<span>复制备份代码</span></button>`
@@ -2261,8 +3325,8 @@
     );
   }
 
-  async function copyBackupCode() {
-    const textarea = $("#backupCode");
+  async function copyBackupCode(selector, label) {
+    const textarea = $(selector || "#backupCode");
     if (!textarea) return;
     let copied = false;
     try {
@@ -2282,7 +3346,7 @@
         copied = false;
       }
     }
-    if (copied) toast("备份代码已复制到剪贴板", "success");
+    if (copied) toast(`${label || "备份代码"}已复制到剪贴板`, "success");
     else toast("无法自动复制，已为你选中代码，请按 Ctrl+C 复制", "info");
   }
 
@@ -2299,11 +3363,11 @@
         title: "导入方案备份",
         wide: true,
         body: `
-          <p>粘贴从另一台机器导出的备份代码。校验成功后会创建一个新的自定义方案并立即切换到该方案。</p>
-          <div class="backup-code-head"><span>备份代码</span><small>新版本紧凑格式 · 内置校验</small></div>
+          <p>粘贴以 <b>C</b> 开头的手柄方案备份码。可在其他账号或机器上使用；校验成功后会创建一个新的自定义方案并立即切换到该方案。</p>
+          <div class="backup-code-head"><span>手柄方案备份码 · C 前缀</span><small>不与键鼠 K 码通用 · 内置校验</small></div>
           <textarea class="backup-code is-input" id="importCode" rows="6" placeholder="在此粘贴备份代码…" spellcheck="false" aria-label="导入的备份代码"></textarea>
           <p class="modal-error" id="importError" role="alert"></p>
-          <div class="modal-callout is-soft">${icon("info")}<span>当前自定义方案：${getCustomSchemes().length} / ${CUSTOM_SCHEME_LIMIT}。导入成功会切换到新方案，当前未保存修改不会保留。</span></div>`,
+          <div class="modal-callout is-soft">${icon("info")}<span>当前自定义方案：${getCustomSchemes().length} / ${CUSTOM_SCHEME_LIMIT}。导入成功会切换到新方案，当前未保存修改不会保留。以 K 开头的是键鼠备份码，请到「核心设置 → 导入键鼠备份码」使用。</span></div>`,
         footer: `
           <button class="btn btn-outline" type="button" data-op="close-modal">取消</button>
           <button class="btn btn-primary" type="button" data-op="do-import-scheme">${icon("upload")}<span>解码并导入</span></button>`
@@ -2510,6 +3574,7 @@
     const allowed = D.ACTION_GROUPS[layer.kind] || [];
     if (!D.ACTION_LIBRARY[state.codeAction] || !allowed.includes(state.codeAction)) return;
     state.layers[layer.mappingKey][state.codeKey] = state.codeAction;
+    rememberAction(state.codeAction);
     mirrorSceneLayerIfNeeded(layer.id);
     markDirty();
     renderPage();
@@ -2757,7 +3822,7 @@
     if (stage) stage.classList.toggle("is-previewing", live);
     if (button) button.classList.toggle("is-active", live);
     if (stateText) {
-      stateText.textContent = live ? "按住中 · 轮盘显示" : "已松开 · 轮盘隐藏";
+      stateText.textContent = live ? "双击并按住 · 轮盘显示 · 浮层已隐藏" : "已松开 · 轮盘隐藏 · 浮层恢复";
       const wrapper = stateText.closest(".preview-state");
       if (wrapper) wrapper.classList.toggle("is-live", live);
     }
@@ -2831,6 +3896,7 @@
       return;
     }
     slots[selected] = functionId;
+    rememberAction(functionId);
     if (existingIndices.length > 0) {
       const keptDirections = existingIndices.map((index) => D.WHEEL_DIRECTIONS[index]).join("、");
       toast(`方向 ${D.WHEEL_DIRECTIONS[selected]} 已设为「${fn.name}」；方向 ${keptDirections} 的同名映射保留`, "success");
@@ -2965,6 +4031,7 @@
       const logEvent = $("#consoleLogEvent", pageHost);
       if (logEvent) logEvent.textContent = `${eventDef.name}事件 → 下发测试脉冲`;
       const status = $("#vibrateStatus", pageHost);
+      /* Legacy unused debug-console copy; kept only for historical source context. */
       if (status) status.textContent = `正在下发测试脉冲：${eventDef.name}（界面演示）`;
       consoleEl.classList.remove("is-playing");
       // restart the CSS animation
@@ -3015,6 +4082,25 @@
   function handlePageOp(button, event) {
     const op = button.dataset.op;
     switch (op) {
+    case "set-action-filter":
+      state.actionFilter = ["all", "common", "recent", "configured"].includes(button.dataset.filter)
+        ? button.dataset.filter
+        : "all";
+      state.actionCollection = null;
+      renderPage();
+      break;
+    case "set-wheel-filter":
+      state.wheelFilter = ["all", "common", "recent", "configured"].includes(button.dataset.filter)
+        ? button.dataset.filter
+        : "all";
+      state.actionCollection = null;
+      renderPage();
+      break;
+      case "clear-action-search":
+        state.actionSearch = "";
+        state.actionCollection = null;
+        renderPage();
+        break;
       case "record":
         startRecording();
         break;
@@ -3044,6 +4130,33 @@
         break;
       case "reset-overlay-assistant":
         resetOverlayAssistant();
+        break;
+      case "clear-wheel-search":
+        state.wheelSearch = "";
+        state.actionCollection = null;
+        renderPage();
+        window.setTimeout(() => {
+          const input = $("#wheelFunctionSearch");
+          if (input) input.focus();
+        }, 0);
+        break;
+      case "toggle-rapidfire":
+        toggleRapidFire();
+        break;
+      case "rapidfire-set-frequency":
+        setRapidFireFrequency(button.dataset.frequency, { toast: true });
+        break;
+      case "rapidfire-record-hotkey":
+        toggleRapidFireHotkeyRecording();
+        break;
+      case "rapidfire-clear-hotkey":
+        clearRapidFireHotkey();
+        break;
+      case "rapidfire-clear-slot":
+        clearRapidFirePoolKey(Number(button.dataset.slot));
+        break;
+    case "rapidfire-reset":
+        promptRapidFireReset();
         break;
       case "save":
         saveMapping();
@@ -3144,10 +4257,20 @@
         renderPage();
         break;
       }
-      case "set-overlay-position":
-        setOverlayPosition(button.dataset.position);
-        break;
-      case "toggle-quick":
+  case "set-overlay-position":
+    setOverlayPosition(button.dataset.position);
+    break;
+  case "set-reference-slot": {
+    const slotId = String(button.dataset.referenceSlot || "").toUpperCase();
+    const reference = window.DNF_REFERENCE_BACKGROUNDS;
+    const slot = reference && reference.slots ? reference.slots[slotId] : null;
+    if (!slot) break;
+    state.referenceBackgroundSlot = slotId;
+    renderPage();
+    toast(`浮层预览背景已切换为 ${slotId} · ${slot.name}`, "info");
+    break;
+  }
+  case "toggle-quick":
         toggleQuickOption(button.dataset.flag);
         break;
       case "toggle-advanced-mode":
@@ -3216,6 +4339,19 @@
     }
   }
 
+  // While recording a keyboard hotkey, only the keycap itself may be clicked
+  // (clicking it again cancels). Other UI actions wait for a keyboard press or
+  // Esc, so a mouse click can never silently become a recorded shortcut.
+  document.addEventListener("click", (event) => {
+    if (!state.rapidFireRecording) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest('[data-op="rapidfire-record-hotkey"]')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    toast("键位热键录制中：请按下键盘按键，Esc 取消", "info");
+  }, true);
+
   pageHost.addEventListener("click", (event) => {
     const target = event.target;
     if (!(target instanceof Element)) return;
@@ -3274,7 +4410,10 @@
     const holdButton = target.closest("#wheelHoldBtn");
     if (holdButton && pageHost.contains(holdButton)) {
       event.preventDefault();
-      startWheelPreview();
+      const now = performance.now();
+      const isSecondPress = wheelLastTriggerDownAt > 0 && now - wheelLastTriggerDownAt <= WHEEL_DOUBLE_CLICK_MS;
+      wheelLastTriggerDownAt = isSecondPress ? 0 : now;
+      if (isSecondPress) startWheelPreview();
     }
   });
 
@@ -3315,6 +4454,25 @@
       if (target.value === "default") resetCodeLayer();
       return;
     }
+    if (target.matches("input[data-quick-phrase]")) {
+      const index = Number(target.dataset.quickPhrase);
+      if (!Number.isInteger(index) || index < 0 || index > 3) return;
+      const next = state.quickPhrases.slice();
+      const value = String(target.value == null ? "" : target.value);
+      next[index] = value;
+      const normalized = writeQuickPhrasePreference(next, false);
+      if (!value.trim()) toast("快捷语不能为空，已恢复默认内容", "warn");
+      target.value = normalized[index];
+      return;
+    }
+    if (target.matches("select[data-rapid-slot]")) {
+      setRapidFirePoolKey(Number(target.dataset.rapidSlot), target.value);
+      return;
+    }
+    if (target.id === "rapidFireFrequencyRange" || target.id === "rapidFireFrequencyInput") {
+      setRapidFireFrequency(target.value, { toast: true });
+      return;
+    }
     if (target.matches("input[data-param]")) {
       const field = target.dataset.param;
       writeParam(field, target.value);
@@ -3334,6 +4492,30 @@
   pageHost.addEventListener("input", (event) => {
     const target = event.target;
     if (!(target instanceof Element)) return;
+    if (target.id === "actionSearch") {
+      state.actionSearch = target.value || "";
+      state.actionCollection = null;
+      renderPage();
+      return;
+    }
+    if (target.id === "wheelFunctionSearch") {
+      state.wheelSearch = target.value || "";
+      state.actionCollection = null;
+      renderPage();
+      return;
+    }
+    if (target.matches("input[data-quick-phrase]")) {
+      const index = Number(target.dataset.quickPhrase);
+      if (!Number.isInteger(index) || index < 0 || index > 3) return;
+      const next = state.quickPhrases.slice();
+      next[index] = String(target.value == null ? "" : target.value);
+      writeQuickPhrasePreference(next, true);
+      return;
+    }
+    if (target.id === "rapidFireFrequencyRange") {
+      setRapidFireFrequency(target.value, { render: false });
+      return;
+    }
     if (target.id === "overlayOpacity") {
       const value = Math.max(20, Math.min(100, Number(target.value) || 82));
       state.scene.overlayOpacity = value;
@@ -3379,16 +4561,35 @@
 
   modalRoot.addEventListener("click", (event) => {
     const target = event.target;
-    if (!(target instanceof Element)) return;
-    if (target === modalRoot || target.classList.contains("modal-backdrop")) {
-      closeModal();
-      return;
+  if (!(target instanceof Element)) return;
+  if (target === modalRoot || target.classList.contains("modal-backdrop")) {
+    if (modalContext && modalContext.type === "core-switch") return;
+    closeModal();
+    return;
     }
     const button = target.closest("[data-op]");
     if (!button) return;
     const op = button.dataset.op;
     if (op === "close-modal") {
       closeModal();
+    } else if (op === "open-guide-from-prompt") {
+      markGuideSeen();
+      closeModal();
+      setGuideActive(true);
+    } else if (op === "core-switch-controller") {
+      switchCoreMode("controller");
+    } else if (op === "core-switch-keyboard") {
+      switchCoreMode("keyboard");
+    } else if (op === "core-keyboard-backup-code") {
+      openKeyboardBackupCodeModal();
+    } else if (op === "core-keyboard-import-code") {
+      openKeyboardImportModal();
+    } else if (op === "core-refresh") {
+      refreshCoreSwitch();
+    } else if (op === "do-import-keyboard-backup") {
+      doImportKeyboardBackup();
+    } else if (op === "confirm-rapidfire-reset") {
+      resetRapidFire();
     } else if (op === "pick-advanced-key") {
       pickAdvancedKey(button.dataset.key);
     } else if (op === "apply-advanced-code") {
@@ -3428,6 +4629,8 @@
       openImportModal();
     } else if (op === "copy-backup-code") {
       copyBackupCode();
+    } else if (op === "copy-keyboard-backup-code") {
+      copyBackupCode("#keyboardBackupCode", "键鼠备份码");
     } else if (op === "do-import-scheme") {
       doImportScheme();
     }
@@ -3451,11 +4654,18 @@
   /* ------------------------------------------------------------------ */
 
   document.addEventListener("keydown", (event) => {
+    if (handleRapidFireHotkeyKeydown(event)) return;
     const target = event.target;
-    if (event.key === "Escape") {
-      if (modalRoot.classList.contains("is-open")) {
+  if (event.key === "Escape") {
+    if (modalRoot.classList.contains("is-open")) {
+      if (modalContext && modalContext.type === "core-switch") return;
+      event.preventDefault();
+      closeModal();
+        return;
+      }
+      if (state.guideActive) {
         event.preventDefault();
-        closeModal();
+        setGuideActive(false);
         return;
       }
       if (state.recording) {
@@ -3528,11 +4738,62 @@
     if (state.page === "mapping") {
       window.requestAnimationFrame(drawMappingLines);
     }
+    if (state.guideActive) window.requestAnimationFrame(renderGuideOverlay);
   });
 
   /* ------------------------------------------------------------------ */
   /* Global chrome events                                                */
   /* ------------------------------------------------------------------ */
+
+$("#coreSettingsBtn").addEventListener("click", () => {
+  if (state.guideActive) return;
+  openCoreSwitchModal();
+});
+
+const profileAboutCard = $("#profileAboutCard");
+if (profileAboutCard) {
+  const openProfileAbout = () => {
+    if (state.guideActive) return;
+    openAboutModal();
+  };
+  profileAboutCard.addEventListener("click", openProfileAbout);
+  profileAboutCard.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    openProfileAbout();
+  });
+}
+
+$("#guideToggleBtn").addEventListener("click", () => {
+    if (modalRoot.classList.contains("is-open")) return;
+    setGuideActive(!state.guideActive);
+  });
+
+  $("#guideRoot").addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const button = target.closest("[data-guide-action]");
+    if (!button) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const action = button.dataset.guideAction;
+    if (action === "next" && state.guideStep < GUIDE_STEPS.length - 1) {
+      setGuideStep(state.guideStep + 1);
+    } else if (action === "prev" && state.guideStep > 0) {
+      setGuideStep(state.guideStep - 1);
+    } else if (action === "close") {
+      setGuideActive(false);
+    }
+  });
+
+  // Host integration point for a real game input detector. The prototype
+  // accepts the same source names through this event and through the test hook.
+  window.addEventListener("dnf-input-device", (event) => {
+    const source = event && event.detail ? event.detail.source : null;
+    if (source === "controller" || source === "keyboard") {
+      handleGameInputDevice(source, { origin: "host-event" });
+    }
+  });
 
   $("#deviceSelect").addEventListener("change", (event) => {
     const value = event.target.value;
@@ -3589,6 +4850,7 @@
   state.activeSchemeId = "default";
   lastSavedSnapshot = JSON.parse(JSON.stringify(bootstrapConfig));
   if (!params.get("device") && storedDevicePreference) state.device = storedDevicePreference;
+  ensureKeyboardBackupCode();
   renderTopbar();
   renderSidebar();
   renderPage();
@@ -3736,10 +4998,48 @@
       renderTopbar();
       renderSidebar();
       renderPage();
+  } else if (demo === "core-settings") {
+  renderTopbar();
+  openCoreSwitchModal();
+  } else if (demo === "about-creator") {
+  openAboutModal();
+  } else if (demo === "keyboard-backup-code") {
+      state.coreSwitch = writeCoreSwitchPreference(Object.assign({}, state.coreSwitch, { mode: "keyboard" }));
+      renderTopbar();
+      openKeyboardBackupCodeModal();
+    } else if (demo === "rapidfire-enabled") {
+      state.page = "rapidfire";
+      state.rapidFire = RF.normalize({
+        enabled: true,
+        hotkey: { code: "F8", ctrl: false, alt: false, shift: false, meta: false },
+        pool: ["south", "east", "west", "l1", "r1", null, null, null],
+        frequencyHz: 20
+      });
+      renderSidebar();
+      renderPage();
     }
   }
 
   applyScreenshotDemo();
+  if (params.get("demo") !== "keyboard-backup-code") {
+    switchCoreMode("controller", {
+      origin: "open-settings",
+      message: "已按手柄设置默认切换至「手柄按键配置」"
+    });
+  }
+
+  const requestedGuideStep = Number(params.get("guide"));
+  if (Number.isInteger(requestedGuideStep) && requestedGuideStep >= 1 && requestedGuideStep <= GUIDE_STEPS.length) {
+    markGuideSeen();
+    setGuideActive(true);
+    state.guideStep = requestedGuideStep - 1;
+    applyGuidePagePath(requestedGuideStep - 1);
+    renderGuideOverlay();
+  } else {
+    const introSuppressed =
+      params.get("skipGuide") === "1" || params.get("shot") === "1" || Boolean(params.get("demo"));
+    if (params.get("showIntro") === "1" || (!guideSeen && !introSuppressed)) openFirstRunPrompt();
+  }
 
   // Make a few internals available to the verification script only.
   window.__DNF_PROTOTYPE__ = {
@@ -3749,9 +5049,14 @@
     getSnapshot: cloneSnapshot,
     renderPage,
     setDetectedDevice,
+    handleGameInputDevice,
     drawMappingLines,
     createBackupCode,
     decodeBackupCode,
-    version: "2.0.0"
+    createKeyboardBackupCode,
+    decodeKeyboardBackupCode,
+    getKeyboardScheme: () => state.keyboardScheme.slice(),
+    isGuideSeen: () => guideSeen,
+    version: "3.3.0"
   };
 })();

@@ -1,0 +1,1169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dnf-controller-prototype:schema:3.3.0",
+  "title": "DNF 手柄映射 UI 原型数据契约",
+  "description": "机器可读类型注册表：方案快照、C/K 备份码结构、常见异常状态。通过 #/$defs/<name> 引用。本文件描述 UI 原型的数据边界，不代表真实游戏/驱动接口。",
+  "x-contract-version": "3.3.0",
+  "$comment": "Definition registry. Validate a scheme with #/$defs/schemeSnapshot, a runtime code string with #/$defs/controllerBackupCodeString or #/$defs/keyboardBackupCodeString, a preview-slot selection with #/$defs/referenceBackgroundSlot, and use #/$defs/errorState for error payloads.",
+  "$defs": {
+    "referenceBackgroundSlot": {
+      "type": "string",
+      "enum": [
+        "A",
+        "S",
+        "D",
+        "F",
+        "G",
+        "H"
+      ],
+      "description": "UI-only scene-preview background slot. A = no background, S = current DNF reference, D/F/G/H = author-replaceable image slots. It is not part of schemeSnapshot, C/K backup codes, device or native mapping."
+    },
+    "actionId": {
+      "type": "string",
+      "enum": [
+        "attack",
+        "jump",
+        "zSkill",
+        "buff",
+        "skill1",
+        "skill2",
+        "skill3",
+        "skill4",
+        "skill5",
+        "skill6",
+        "upperSkill1",
+        "upperSkill2",
+        "upperSkill3",
+        "upperSkill4",
+        "upperSkill5",
+        "upperSkill6",
+        "petSkill",
+        "tabSwitch",
+        "item1",
+        "item2",
+        "item3",
+        "item4",
+        "item5",
+        "item6",
+        "ext7",
+        "ext8",
+        "ext9",
+        "ext0",
+        "keyF1",
+        "keyF2",
+        "keyF3",
+        "keyF4",
+        "keyF5",
+        "keyF6",
+        "f7",
+        "f8",
+        "mouseLeft",
+        "mouseRight",
+        "mouseMiddle",
+        "enterConfirm",
+        "escMenu",
+        "ctrlKey",
+        "bag",
+        "skillBar",
+        "profile",
+        "mapN",
+        "equip",
+        "party",
+        "settings",
+        "duel",
+        "friends",
+        "guild",
+        "auction",
+        "dirUp",
+        "dirDown",
+        "dirLeft",
+        "dirRight",
+        "interact",
+        "favor",
+        "questList",
+        "activeQuest",
+        "profession",
+        "partners",
+        "mentorship",
+        "blacklist",
+        "mailbox",
+        "shop",
+        "tutorialList",
+        "keyboardSetup",
+        "selectCharacter",
+        "selectChannel",
+        "returnTown",
+        "exitGame",
+        "appearanceWindow",
+        "petWindow",
+        "detailInfoToggle",
+        "characterNameToggle",
+        "deathTowerPause",
+        "videoRecord",
+        "dungeonProgress",
+        "abyssGateInfo",
+        "mood",
+        "keyF7",
+        "keyF8",
+        "keyF9",
+        "keyF10",
+        "keyF11",
+        "keyF12"
+      ],
+      "description": "Game action ID. 88 current actions."
+    },
+    "controllerKeyId": {
+      "type": "string",
+      "enum": [
+        "create",
+        "dpad-down",
+        "dpad-left",
+        "dpad-right",
+        "dpad-up",
+        "east",
+        "l1",
+        "l2",
+        "l3",
+        "north",
+        "options",
+        "r1",
+        "r2",
+        "r3",
+        "south",
+        "touchpad",
+        "west"
+      ],
+      "description": "Physical controller key ID (17 keys)."
+    },
+    "wheelFunctionId": {
+      "type": "string",
+      "enum": [
+        "bag",
+        "skillBar",
+        "profile",
+        "favor",
+        "questList",
+        "activeQuest",
+        "profession",
+        "mapN",
+        "partners",
+        "party",
+        "friends",
+        "guild",
+        "mentorship",
+        "blacklist",
+        "mailbox",
+        "duel",
+        "auction",
+        "shop",
+        "tutorialList",
+        "equip",
+        "settings",
+        "keyboardSetup",
+        "selectCharacter",
+        "selectChannel",
+        "returnTown",
+        "exitGame",
+        "ext7",
+        "ext8",
+        "ext9",
+        "ext0",
+        "f7",
+        "f8",
+        "appearanceWindow",
+        "petWindow",
+        "detailInfoToggle",
+        "characterNameToggle",
+        "deathTowerPause",
+        "videoRecord",
+        "dungeonProgress",
+        "abyssGateInfo",
+        "mood",
+        "item1",
+        "item2",
+        "item3",
+        "item4",
+        "item5",
+        "item6"
+      ],
+      "description": "47 wheel-assignable system/item function IDs."
+    },
+    "strengthId": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "layerId": {
+      "type": "string",
+      "enum": [
+        "town",
+        "dungeon",
+        "l1",
+        "l2",
+        "r1",
+        "r2",
+        "combo-l2r2",
+        "combo-r2l2"
+      ]
+    },
+    "layerMapping": {
+      "type": "object",
+      "description": "Layer mapping: controller key ID to game action ID. Empty object means an empty layer.",
+      "propertyNames": {
+        "$ref": "#/$defs/controllerKeyId"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/actionId"
+      },
+      "maxProperties": 17
+    },
+    "schemeLayers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "town",
+        "dungeon",
+        "l1",
+        "l2",
+        "r1",
+        "r2",
+        "combo-l2r2",
+        "combo-r2l2"
+      ],
+      "properties": {
+        "town": {
+          "$ref": "#/$defs/layerMapping"
+        },
+        "dungeon": {
+          "$ref": "#/$defs/layerMapping"
+        },
+        "l1": {
+          "$ref": "#/$defs/layerMapping"
+        },
+        "l2": {
+          "$ref": "#/$defs/layerMapping"
+        },
+        "r1": {
+          "$ref": "#/$defs/layerMapping"
+        },
+        "r2": {
+          "$ref": "#/$defs/layerMapping"
+        },
+        "combo-l2r2": {
+          "$ref": "#/$defs/layerMapping"
+        },
+        "combo-r2l2": {
+          "$ref": "#/$defs/layerMapping"
+        }
+      }
+    },
+    "wheelTriggers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "l1",
+        "l2",
+        "r1",
+        "r2"
+      ],
+      "properties": {
+        "l1": {
+          "type": "boolean"
+        },
+        "l2": {
+          "type": "boolean"
+        },
+        "r1": {
+          "type": "boolean"
+        },
+        "r2": {
+          "type": "boolean"
+        }
+      },
+      "description": "At least one trigger must remain enabled for a usable wheel."
+    },
+    "wheelSlots": {
+      "type": "array",
+      "minItems": 8,
+      "maxItems": 8,
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/wheelFunctionId"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "description": "Eight directions; null = empty."
+    },
+    "wheelSlotsByTrigger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "l1",
+        "l2",
+        "r1",
+        "r2"
+      ],
+      "properties": {
+        "l1": {
+          "$ref": "#/$defs/wheelSlots"
+        },
+        "l2": {
+          "$ref": "#/$defs/wheelSlots"
+        },
+        "r1": {
+          "$ref": "#/$defs/wheelSlots"
+        },
+        "r2": {
+          "$ref": "#/$defs/wheelSlots"
+        }
+      }
+    },
+    "stickSettings": {
+      "type": "object",
+      "required": [
+        "sprint",
+        "deadzone",
+        "run",
+        "interval",
+        "click",
+        "mouse",
+        "mouseSpeed",
+        "l3r3"
+      ],
+      "properties": {
+        "sprint": {
+          "type": "boolean"
+        },
+        "deadzone": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 40
+        },
+        "run": {
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 100
+        },
+        "interval": {
+          "type": "integer",
+          "minimum": 20,
+          "maximum": 250
+        },
+        "click": {
+          "type": "integer",
+          "minimum": 20,
+          "maximum": 200
+        },
+        "mouse": {
+          "type": "boolean"
+        },
+        "mouseSpeed": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 100
+        },
+        "l3r3": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "wheelConfig": {
+      "type": "object",
+      "required": [
+        "triggers",
+        "slotsByTrigger",
+        "stick"
+      ],
+      "properties": {
+        "triggers": {
+          "$ref": "#/$defs/wheelTriggers"
+        },
+        "slotsByTrigger": {
+          "$ref": "#/$defs/wheelSlotsByTrigger"
+        },
+        "stick": {
+          "$ref": "#/$defs/stickSettings"
+        }
+      },
+      "additionalProperties": false
+    },
+    "sceneConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "autoSwitch",
+        "antiMistouch",
+        "wxhb",
+        "wxhbWindow",
+        "wxhbOnlyAction",
+        "wxhbBoth",
+        "comboL2R2",
+        "comboR2L2",
+        "dynamicOverlay",
+        "miniCopy",
+        "debugHighlight",
+        "overlayOpacity",
+        "overlayScale",
+        "overlayPosition",
+        "quickChat",
+        "quickRepair",
+        "quickPickup",
+        "quickSellWhite",
+        "quickDismantleWhite",
+        "quickClaimMail",
+        "quickAutoNext"
+      ],
+      "properties": {
+        "autoSwitch": {
+          "type": "boolean"
+        },
+        "antiMistouch": {
+          "type": "boolean"
+        },
+        "wxhb": {
+          "type": "boolean"
+        },
+        "wxhbWindow": {
+          "type": "integer",
+          "minimum": 120,
+          "maximum": 400
+        },
+        "wxhbOnlyAction": {
+          "type": "boolean"
+        },
+        "wxhbBoth": {
+          "type": "boolean"
+        },
+        "comboL2R2": {
+          "type": "boolean"
+        },
+        "comboR2L2": {
+          "type": "boolean"
+        },
+        "dynamicOverlay": {
+          "type": "boolean"
+        },
+        "miniCopy": {
+          "type": "boolean"
+        },
+        "debugHighlight": {
+          "type": "boolean"
+        },
+        "overlayOpacity": {
+          "type": "integer",
+          "minimum": 20,
+          "maximum": 100
+        },
+        "overlayScale": {
+          "type": "integer",
+          "minimum": 40,
+          "maximum": 100
+        },
+        "overlayPosition": {
+          "enum": [
+            "top",
+            "bottom"
+          ]
+        },
+        "quickChat": {
+          "type": "boolean"
+        },
+        "quickRepair": {
+          "type": "boolean"
+        },
+        "quickPickup": {
+          "type": "boolean"
+        },
+        "quickSellWhite": {
+          "type": "boolean"
+        },
+        "quickDismantleWhite": {
+          "type": "boolean"
+        },
+        "quickClaimMail": {
+          "type": "boolean"
+        },
+        "quickAutoNext": {
+          "type": "boolean"
+        }
+      },
+      "description": "quickRepair / quickPickup / quickSellWhite / quickDismantleWhite / quickClaimMail / quickAutoNext are review-placeholder inner-helper flags, not implemented automation. quickChat is a placeholder chat shortcut; see HANDOFF-SPEC §10."
+    },
+    "hotkey": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "code",
+            "ctrl",
+            "alt",
+            "shift",
+            "meta"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^(?:Key[A-Z]|Digit[0-9]|F(?:[1-9]|1[0-2])|Escape|Tab|Space|Backspace|Enter|ShiftLeft|ShiftRight|ControlLeft|ControlRight|AltLeft|AltRight|MetaLeft|MetaRight|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|Backquote|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Insert|Delete|Home|End|PageUp|PageDown|NumLock|Numpad[0-9]|NumpadAdd|NumpadSubtract|NumpadMultiply|NumpadDivide|NumpadDecimal|NumpadEnter|CapsLock|PrintScreen|ScrollLock|Pause)$"
+            },
+            "ctrl": {
+              "type": "boolean"
+            },
+            "alt": {
+              "type": "boolean"
+            },
+            "shift": {
+              "type": "boolean"
+            },
+            "meta": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "rapidFireConfig": {
+      "type": "object",
+      "required": [
+        "enabled",
+        "hotkey",
+        "pool",
+        "frequencyHz"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "hotkey": {
+          "$ref": "#/$defs/hotkey"
+        },
+        "pool": {
+          "type": "array",
+          "minItems": 8,
+          "maxItems": 8,
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/controllerKeyId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": "Eight controller keys; null = empty, duplicates are invalid in the model."
+        },
+        "frequencyHz": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 30
+        }
+      },
+      "additionalProperties": false
+    },
+    "schemeSnapshot": {
+      "type": "object",
+      "required": [
+        "engine",
+        "layers",
+        "wheel",
+        "scene",
+        "vibration",
+        "rapidFire"
+      ],
+      "properties": {
+        "engine": {
+          "enum": [
+            "v2",
+            "classic"
+          ]
+        },
+        "layers": {
+          "$ref": "#/$defs/schemeLayers"
+        },
+        "wheel": {
+          "$ref": "#/$defs/wheelConfig"
+        },
+        "scene": {
+          "$ref": "#/$defs/sceneConfig"
+        },
+        "vibration": {
+          "type": "object",
+          "required": [
+            "enabled",
+            "strength"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "strength": {
+              "$ref": "#/$defs/strengthId"
+            }
+          },
+          "additionalProperties": false
+        },
+        "rapidFire": {
+          "$ref": "#/$defs/rapidFireConfig"
+        }
+      },
+      "additionalProperties": false,
+      "$comment": "No device type or native-mapping flag; both are separate hot-saved preferences."
+    },
+    "controllerBackupCodeString": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 200,
+      "pattern": "^C[A-Za-z0-9!#$%&()*+,\\-./:;<=>?@\\[\\]^_{|}~']+$",
+      "description": "Controller scheme backup code: C prefix + Base91 payload. Default 35 chars; hard limit 200 including prefix. Old unprefixed codes are not accepted."
+    },
+    "keyboardBackupCodeString": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 200,
+      "pattern": "^K[A-Za-z0-9!#$%&()*+,\\-./:;<=>?@\\[\\]^_{|}~']+$",
+      "description": "Keyboard scheme backup code: K prefix + Base91 payload. Default 21 chars; hard limit 200 including prefix. Not interchangeable with C codes."
+    },
+    "controllerBackupCode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prefix",
+        "encoding",
+        "defaultChars",
+        "maxChars",
+        "payloadVersion",
+        "headerTags",
+        "checksumBytes",
+        "nameBytesMax",
+        "payload"
+      ],
+      "properties": {
+        "prefix": {
+          "const": "C"
+        },
+        "encoding": {
+          "const": "base91"
+        },
+        "defaultChars": {
+          "const": 35
+        },
+        "maxChars": {
+          "const": 200
+        },
+        "payloadVersion": {
+          "const": 1,
+          "description": "Current C body generation; no backward compatibility for unprefixed / old format codes."
+        },
+        "headerTags": {
+          "enum": [
+            "0xA0",
+            "0xB0"
+          ],
+          "description": "Body flags top nibble: 0xA0 default rapid-fire, 0xB0 custom rapid-fire block."
+        },
+        "checksumBytes": {
+          "const": 5
+        },
+        "nameBytesMax": {
+          "const": 80
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "flagsByte",
+            "nameLengthByte",
+            "utf8Name",
+            "bitPackedScheme"
+          ],
+          "properties": {
+            "flagsByte": {
+              "type": "string",
+              "description": "engine flag, vibration/strength bits, rapid-fire branch and checksum-protected header tag."
+            },
+            "nameLengthByte": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 80
+            },
+            "utf8Name": {
+              "type": "string",
+              "maxLength": 80,
+              "description": "UTF-8 scheme name; may be omitted in extreme density; display name max 20 Unicode characters."
+            },
+            "bitPackedScheme": {
+              "type": "string",
+              "description": "All 8 layer modes/masks, wheel triggers/slots, stick/scene/vibration and optional custom rapid-fire block; followed by 5-byte HMAC tag."
+            }
+          }
+        }
+      },
+      "description": "Logical structure of a controller backup code body; C prefix and Base91 conversion happen outside this object."
+    },
+    "keyboardBackupCode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prefix",
+        "encoding",
+        "defaultChars",
+        "maxChars",
+        "versionByte",
+        "diffMaskBits",
+        "keyIndexBits",
+        "checksumBytes",
+        "actionCount",
+        "defaultBoundCount",
+        "defaultUnboundCount",
+        "keyCatalogSize",
+        "payload"
+      ],
+      "properties": {
+        "prefix": {
+          "const": "K"
+        },
+        "encoding": {
+          "const": "base91"
+        },
+        "defaultChars": {
+          "const": 21
+        },
+        "maxChars": {
+          "const": 200
+        },
+        "versionByte": {
+          "const": 1
+        },
+        "diffMaskBits": {
+          "const": 88
+        },
+        "keyIndexBits": {
+          "const": 7
+        },
+        "checksumBytes": {
+          "const": 5
+        },
+        "actionCount": {
+          "const": 88
+        },
+        "defaultBoundCount": {
+          "const": 80
+        },
+        "defaultUnboundCount": {
+          "const": 8
+        },
+        "keyCatalogSize": {
+          "const": 71
+        },
+        "payload": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "prefixItems": [
+            {
+              "const": "versionByte"
+            },
+            {
+              "const": "88-bit default-difference mask"
+            },
+            {
+              "const": "changedBinding 7-bit key indexes in action order (0 = unbound)"
+            },
+            {
+              "const": "5-byte HMAC tag"
+            }
+          ]
+        }
+      },
+      "description": "Logical structure of a keyboard backup code body; K prefix is prepended after Base91 encoding."
+    },
+    "backupCodePair": {
+      "type": "object",
+      "required": [
+        "controller",
+        "keyboard"
+      ],
+      "properties": {
+        "controller": {
+          "$ref": "#/$defs/controllerBackupCodeString"
+        },
+        "keyboard": {
+          "$ref": "#/$defs/keyboardBackupCodeString"
+        }
+      },
+      "additionalProperties": false
+    },
+    "errorState": {
+      "type": "object",
+      "required": [
+        "code",
+        "scope",
+        "severity",
+        "blocking",
+        "recoverable",
+        "prototypeImplemented",
+        "preservesUserInput",
+        "message",
+        "details"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Stable machine error code."
+        },
+        "scope": {
+          "enum": [
+            "host",
+            "import",
+            "rapid-fire",
+            "scheme"
+          ]
+        },
+        "severity": {
+          "enum": [
+            "error",
+            "warning"
+          ]
+        },
+        "blocking": {
+          "type": "boolean"
+        },
+        "recoverable": {
+          "type": "boolean"
+        },
+        "prototypeImplemented": {
+          "type": "boolean",
+          "description": "Whether the UI prototype implements recovery for this error. host-only errors are false."
+        },
+        "preservesUserInput": {
+          "type": "boolean"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Human-readable zh-CN message shown to the user."
+        },
+        "details": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": false
+    },
+    "controllerDisconnectedError": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/errorState"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "controller-disconnected"
+            },
+            "scope": {
+              "const": "host"
+            },
+            "severity": {
+              "const": "error"
+            },
+            "blocking": {
+              "const": false
+            },
+            "recoverable": {
+              "const": true
+            },
+            "prototypeImplemented": {
+              "const": false
+            },
+            "preservesUserInput": {
+              "const": true
+            },
+            "details": {
+              "type": "object",
+              "required": [
+                "controllerId",
+                "lastSource"
+              ],
+              "properties": {
+                "controllerId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "lastSource": {
+                  "enum": [
+                    "controller",
+                    "keyboard",
+                    "none"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ],
+      "examples": [
+        {
+          "code": "controller-disconnected",
+          "scope": "host",
+          "severity": "error",
+          "blocking": false,
+          "recoverable": true,
+          "prototypeImplemented": false,
+          "preservesUserInput": true,
+          "message": "未检测到手柄连接，请连接后重试。",
+          "details": {
+            "controllerId": "playstation-dualsense",
+            "lastSource": "none"
+          }
+        }
+      ]
+    },
+    "importFailureError": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/errorState"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "import-failed"
+            },
+            "scope": {
+              "const": "import"
+            },
+            "severity": {
+              "const": "error"
+            },
+            "blocking": {
+              "const": true
+            },
+            "recoverable": {
+              "const": true
+            },
+            "prototypeImplemented": {
+              "const": true
+            },
+            "preservesUserInput": {
+              "const": true
+            },
+            "details": {
+              "type": "object",
+              "required": [
+                "expectedPrefix",
+                "actualPrefix",
+                "reason"
+              ],
+              "properties": {
+                "expectedPrefix": {
+                  "enum": [
+                    "C",
+                    "K"
+                  ]
+                },
+                "actualPrefix": {
+                  "enum": [
+                    "C",
+                    "K",
+                    "none",
+                    "other"
+                  ]
+                },
+                "reason": {
+                  "enum": [
+                    "invalid-prefix",
+                    "wrong-scheme-type",
+                    "checksum-failed",
+                    "truncated",
+                    "unsupported-version",
+                    "name-too-long",
+                    "unknown-field"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ],
+      "examples": [
+        {
+          "code": "import-failed",
+          "scope": "import",
+          "severity": "error",
+          "blocking": true,
+          "recoverable": true,
+          "prototypeImplemented": true,
+          "preservesUserInput": true,
+          "message": "你输入的是键鼠方案备份码（K 开头），不能导入手柄方案。请到「核心设置 → 导入键鼠备份码」使用。",
+          "details": {
+            "expectedPrefix": "C",
+            "actualPrefix": "K",
+            "reason": "wrong-scheme-type"
+          }
+        }
+      ]
+    },
+    "hotkeyConflictError": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/errorState"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "hotkey-conflict"
+            },
+            "scope": {
+              "const": "rapid-fire"
+            },
+            "severity": {
+              "const": "warning"
+            },
+            "blocking": {
+              "const": true
+            },
+            "recoverable": {
+              "const": true
+            },
+            "preservesUserInput": {
+              "const": true
+            },
+            "details": {
+              "type": "object",
+              "required": [
+                "conflictType"
+              ],
+              "properties": {
+                "conflictType": {
+                  "enum": [
+                    "duplicate-pool-key",
+                    "os-hotkey-unavailable"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ],
+      "description": "Prototype implements duplicate-pool-key detection and toast; OS/global hotkey registration conflicts are host-side only.",
+      "examples": [
+        {
+          "code": "hotkey-conflict",
+          "scope": "rapid-fire",
+          "severity": "warning",
+          "blocking": true,
+          "recoverable": true,
+          "prototypeImplemented": true,
+          "preservesUserInput": true,
+          "message": "按键「×」已在槽位 01 使用，不能重复设置",
+          "details": {
+            "conflictType": "duplicate-pool-key"
+          }
+        }
+      ]
+    },
+    "schemeNameTooLongError": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/errorState"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "scheme-name-too-long"
+            },
+            "scope": {
+              "const": "scheme"
+            },
+            "severity": {
+              "const": "warning"
+            },
+            "blocking": {
+              "const": true
+            },
+            "recoverable": {
+              "const": true
+            },
+            "prototypeImplemented": {
+              "const": true
+            },
+            "preservesUserInput": {
+              "const": true
+            },
+            "details": {
+              "type": "object",
+              "required": [
+                "length",
+                "limit"
+              ],
+              "properties": {
+                "length": {
+                  "type": "integer",
+                  "minimum": 21
+                },
+                "limit": {
+                  "const": 20
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ],
+      "examples": [
+        {
+          "code": "scheme-name-too-long",
+          "scope": "scheme",
+          "severity": "warning",
+          "blocking": true,
+          "recoverable": true,
+          "prototypeImplemented": true,
+          "preservesUserInput": true,
+          "message": "方案名称最多 20 个字符",
+          "details": {
+            "length": 21,
+            "limit": 20
+          }
+        }
+      ]
+    },
+    "errorCatalog": {
+      "type": "object",
+      "required": [
+        "controllerDisconnected",
+        "importFailure",
+        "hotkeyConflict",
+        "schemeNameTooLong"
+      ],
+      "properties": {
+        "controllerDisconnected": {
+          "$ref": "#/$defs/controllerDisconnectedError"
+        },
+        "importFailure": {
+          "$ref": "#/$defs/importFailureError"
+        },
+        "hotkeyConflict": {
+          "$ref": "#/$defs/hotkeyConflictError"
+        },
+        "schemeNameTooLong": {
+          "$ref": "#/$defs/schemeNameTooLongError"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

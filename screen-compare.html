@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>1080P 与 2K 屏幕观感对比 · 手柄配置中心</title>
+    <style>
+      :root {
+        --ink: #f4e7d4;
+        --muted: #aa9c88;
+        --dim: #7c7162;
+        --gold: #e6b36b;
+        --gold-light: #f5d5a1;
+        --line: rgba(233, 185, 112, 0.2);
+        --font-ui: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
+        --font-num: "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        width: 3200px;
+        height: 1640px;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+      }
+
+      body {
+        color: var(--ink);
+        font-family: var(--font-ui);
+        -webkit-font-smoothing: antialiased;
+        background:
+          radial-gradient(1100px 620px at 82% -8%, rgba(173, 111, 45, 0.24), transparent 64%),
+          radial-gradient(950px 650px at 4% 106%, rgba(48, 79, 116, 0.24), transparent 67%),
+          #070808;
+      }
+
+      .compare-board {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        padding: 58px 72px 46px;
+        display: flex;
+        flex-direction: column;
+        background:
+          linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px) 0 0 / 96px 96px,
+          linear-gradient(180deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px) 0 0 / 96px 96px;
+        border: 1px solid rgba(238, 191, 120, 0.17);
+        border-radius: 30px;
+      }
+
+      .compare-board::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background:
+          radial-gradient(1050px 520px at 88% 2%, rgba(219, 158, 78, 0.08), transparent 67%),
+          radial-gradient(760px 420px at 2% 92%, rgba(90, 131, 173, 0.06), transparent 70%);
+        border-radius: inherit;
+      }
+
+      .compare-head {
+        position: relative;
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 56px;
+        padding: 0 4px;
+      }
+
+      .brandline {
+        display: flex;
+        align-items: center;
+        gap: 13px;
+        margin-bottom: 20px;
+        color: #d6b178;
+        font-family: var(--font-num), var(--font-ui);
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: 0.18em;
+      }
+
+      .brandline::before {
+        content: "";
+        width: 28px;
+        height: 28px;
+        background:
+          radial-gradient(circle at 48% 44%, rgba(255, 224, 172, 0.94) 0 2px, transparent 2.6px),
+          linear-gradient(145deg, rgba(232, 177, 98, 0.24), rgba(55, 36, 17, 0.6));
+        border: 1px solid rgba(238, 190, 115, 0.5);
+        border-radius: 9px;
+        box-shadow: 0 0 24px rgba(224, 161, 78, 0.15);
+      }
+
+      .compare-head h1 {
+        margin: 0;
+        color: #f9ebd6;
+        font-size: 55px;
+        font-weight: 700;
+        line-height: 1.12;
+        letter-spacing: 0.015em;
+      }
+
+      .compare-head p {
+        max-width: 1760px;
+        margin: 18px 0 0;
+        color: #a99b86;
+        font-size: 20px;
+        line-height: 1.65;
+      }
+
+      .compare-meta {
+        flex-shrink: 0;
+        min-width: 360px;
+        padding: 22px 26px 20px;
+        text-align: right;
+        background: linear-gradient(145deg, rgba(227, 171, 90, 0.12), rgba(30, 23, 16, 0.42));
+        border: 1px solid rgba(235, 184, 110, 0.21);
+        border-radius: 18px;
+      }
+
+      .compare-meta small,
+      .compare-meta span {
+        display: block;
+        color: #867966;
+        font-family: var(--font-num), var(--font-ui);
+        font-size: 12px;
+        letter-spacing: 0.12em;
+      }
+
+      .compare-meta b {
+        display: block;
+        margin: 3px 0 2px;
+        color: #f2c580;
+        font-family: var(--font-num), var(--font-ui);
+        font-size: 40px;
+        font-weight: 650;
+        line-height: 1.15;
+      }
+
+      .screens {
+        position: relative;
+        flex: 1;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 42px;
+        margin-top: 40px;
+        min-height: 0;
+      }
+
+      .screen-card {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        padding: 24px 28px 20px;
+        background:
+          radial-gradient(500px 200px at 12% 0%, rgba(227, 170, 88, 0.075), transparent 72%),
+          linear-gradient(180deg, rgba(27, 25, 22, 0.9), rgba(10, 11, 12, 0.92));
+        border: 1px solid rgba(234, 185, 113, 0.16);
+        border-radius: 24px;
+        box-shadow: 0 28px 80px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      }
+
+      .screen-card.is-qhd {
+        background:
+          radial-gradient(500px 200px at 12% 0%, rgba(111, 169, 223, 0.075), transparent 72%),
+          linear-gradient(180deg, rgba(23, 25, 27, 0.9), rgba(10, 11, 12, 0.92));
+      }
+
+      .screen-head {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin-bottom: 18px;
+      }
+
+      .screen-badge {
+        width: 64px;
+        height: 64px;
+        flex-shrink: 0;
+        display: grid;
+        place-items: center;
+        color: #2a1a09;
+        font-family: var(--font-num), var(--font-ui);
+        font-size: 19px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        background: linear-gradient(150deg, #f4ca86, #d79a4b);
+        border: 1px solid rgba(255, 230, 183, 0.55);
+        border-radius: 16px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+      }
+
+      .is-qhd .screen-badge {
+        color: #0e2133;
+        background: linear-gradient(150deg, #b8daf2, #6ba5d2);
+        border-color: rgba(208, 234, 251, 0.58);
+      }
+
+      .screen-head h2 {
+        margin: 0;
+        color: #f6e8d3;
+        font-family: var(--font-num), var(--font-ui);
+        font-size: 37px;
+        font-weight: 650;
+        line-height: 1.15;
+        letter-spacing: 0.015em;
+      }
+
+      .screen-head p {
+        margin: 5px 0 0;
+        color: #928570;
+        font-size: 14px;
+        letter-spacing: 0.03em;
+      }
+
+      .ui-scale {
+        margin-left: auto;
+        padding-left: 22px;
+        text-align: right;
+        border-left: 1px solid rgba(255, 255, 255, 0.075);
+      }
+
+      .ui-scale small {
+        display: block;
+        color: #7d7262;
+        font-size: 11px;
+        letter-spacing: 0.03em;
+      }
+
+      .ui-scale b {
+        display: block;
+        margin-top: 3px;
+        color: #edbf7d;
+        font-family: var(--font-num), var(--font-ui);
+        font-size: 31px;
+        font-weight: 650;
+        line-height: 1.1;
+      }
+
+      .is-qhd .ui-scale b {
+        color: #a9d2f2;
+      }
+
+      .monitor-shell {
+        position: relative;
+        padding: 11px 11px 13px;
+        background: linear-gradient(180deg, #080909, #111214);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 18px;
+        box-shadow: 0 22px 48px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.055);
+      }
+
+      .monitor-shell::before {
+        content: "";
+        position: absolute;
+        top: 4px;
+        left: 50%;
+        width: 4px;
+        height: 4px;
+        background: #2e3339;
+        border-radius: 50%;
+        transform: translateX(-50%);
+      }
+
+      .monitor-screen {
+        aspect-ratio: 16 / 9;
+        overflow: hidden;
+        background: #050607;
+        border: 1px solid rgba(255, 255, 255, 0.055);
+        border-radius: 8px;
+      }
+
+      .monitor-screen img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .monitor-stand {
+        width: 110px;
+        height: 18px;
+        margin: 0 auto;
+        background: linear-gradient(180deg, #1e2023, #101113);
+        clip-path: polygon(12% 0, 88% 0, 100% 100%, 0 100%);
+      }
+
+      .monitor-foot {
+        width: 250px;
+        height: 9px;
+        margin: 0 auto;
+        background: linear-gradient(180deg, #202226, #0c0d0e);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        border-radius: 50%;
+        box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35);
+      }
+
+      .screen-notes {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 18px;
+      }
+
+      .screen-notes > div {
+        min-width: 0;
+        padding: 12px 15px 11px;
+        background: rgba(255, 255, 255, 0.028);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        border-radius: 12px;
+      }
+
+      .screen-notes small {
+        display: block;
+        color: #7d7262;
+        font-size: 11px;
+        line-height: 1.3;
+      }
+
+      .screen-notes b {
+        display: block;
+        margin-top: 4px;
+        overflow: hidden;
+        color: #d9c7ad;
+        font-size: 15px;
+        font-weight: 600;
+        line-height: 1.35;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+
+      .screen-caption {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        margin: 14px 2px 0;
+        color: #897d6c;
+        font-size: 13px;
+        line-height: 1.55;
+      }
+
+      .screen-caption::before {
+        content: "";
+        width: 5px;
+        height: 5px;
+        flex-shrink: 0;
+        background: #d3a15e;
+        border-radius: 50%;
+        box-shadow: 0 0 10px rgba(226, 168, 86, 0.45);
+      }
+
+      .is-qhd .screen-caption::before {
+        background: #7eb3df;
+        box-shadow: 0 0 10px rgba(112, 169, 220, 0.45);
+      }
+
+      .screen-takeaway {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        margin-top: auto;
+        padding-top: 16px;
+        color: #928571;
+        font-size: 13px;
+        line-height: 1.6;
+        border-top: 1px solid rgba(255, 255, 255, 0.055);
+      }
+
+      .screen-takeaway b {
+        flex-shrink: 0;
+        padding: 1px 8px;
+        color: #d5aa6c;
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 1.65;
+        background: rgba(225, 169, 87, 0.09);
+        border: 1px solid rgba(231, 179, 106, 0.16);
+        border-radius: 6px;
+      }
+
+      .is-qhd .screen-takeaway b {
+        color: #9dcbf0;
+        background: rgba(112, 171, 224, 0.09);
+        border-color: rgba(132, 188, 237, 0.16);
+      }
+
+      .compare-foot {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 28px;
+        margin-top: 24px;
+        padding: 18px 4px 0;
+        color: #857968;
+        font-size: 14px;
+        line-height: 1.55;
+        border-top: 1px solid rgba(255, 255, 255, 0.07);
+      }
+
+      .compare-foot b {
+        color: #c8b294;
+        font-weight: 600;
+      }
+
+      .compare-foot .foot-right {
+        flex-shrink: 0;
+        color: #736858;
+        font-family: var(--font-num), var(--font-ui);
+        font-size: 11px;
+        letter-spacing: 0.09em;
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="compare-board">
+      <header class="compare-head">
+        <div>
+          <div class="brandline">手柄映射 · DISPLAY COMPARISON</div>
+          <h1>1080P 与 2K 屏幕观感对比</h1>
+          <p>同一套手柄配置中心，分别在 1920×1080 与 2560×1440 屏幕上以 100% 缩放打开。两侧按相同显示宽度等比展示，方便直接比较界面元素与画面密度。</p>
+        </div>
+        <aside class="compare-meta">
+          <small>OS SCALE / NATIVE PIXEL</small>
+          <b>100%</b>
+          <span>两侧均为原生像素截图</span>
+        </aside>
+      </header>
+
+      <section class="screens" aria-label="屏幕对比">
+        <article class="screen-card is-fhd">
+          <div class="screen-head">
+            <span class="screen-badge">FHD</span>
+            <div>
+              <h2>1920 × 1080</h2>
+              <p>1080P · 16:9 · 1× 原生缩放</p>
+            </div>
+            <div class="ui-scale">
+              <small>同宽度下的相对 UI 尺寸</small>
+              <b>100%</b>
+            </div>
+          </div>
+          <div class="monitor-shell">
+            <div class="monitor-screen">
+              <img src="screenshots/screen-sources/1920x1080.png" alt="1920×1080 分辨率下打开的配置中心" />
+            </div>
+          </div>
+          <div class="monitor-stand"></div>
+          <div class="monitor-foot"></div>
+          <div class="screen-notes">
+            <div><small>相对观感</small><b>界面更紧凑</b></div>
+            <div><small>单屏信息密度</small><b>更高</b></div>
+            <div><small>文字与控件</small><b>相对更大</b></div>
+          </div>
+          <p class="screen-caption">相同显示宽度下，1080P 的字号与按钮更醒目，适合以清晰、直接的方式完成基础设置。</p>
+          <div class="screen-takeaway"><b>1080P 建议</b><span>保持 100% 缩放时，核心设置、当前方案与动作库的层级关系最直接，适合以紧凑窗口快速完成配置。</span></div>
+        </article>
+
+        <article class="screen-card is-qhd">
+          <div class="screen-head">
+            <span class="screen-badge">QHD</span>
+            <div>
+              <h2>2560 × 1440</h2>
+              <p>2K · 16:9 · 1× 原生缩放</p>
+            </div>
+            <div class="ui-scale">
+              <small>同宽度下的相对 UI 尺寸</small>
+              <b>约 75%</b>
+            </div>
+          </div>
+          <div class="monitor-shell">
+            <div class="monitor-screen">
+              <img src="screenshots/screen-sources/2560x1440.png" alt="2560×1440 分辨率下打开的配置中心" />
+            </div>
+          </div>
+          <div class="monitor-stand"></div>
+          <div class="monitor-foot"></div>
+          <div class="screen-notes">
+            <div><small>相对观感</small><b>更宽松</b></div>
+            <div><small>画布留白</small><b>更多</b></div>
+            <div><small>文字与控件</small><b>相对更小</b></div>
+          </div>
+          <p class="screen-caption">相同显示宽度下，2K 能容纳更多桌面空间，但字号和控件相对更小，观感更接近高分辨率桌面软件。</p>
+          <div class="screen-takeaway"><b>2K 建议</b><span>若希望控件大小更接近 1080P 的观感，可在系统中使用 125%–150% 缩放；本图展示的是 100% 原生缩放。</span></div>
+        </article>
+      </section>
+
+      <footer class="compare-foot">
+        <span><b>读图说明</b>　两侧图像以相同显示宽度等比缩放；相对 UI 尺寸按屏幕分辨率的比例计算（2560 ÷ 1920 ≈ 75%）。实际大小还会受显示器物理尺寸、观看距离与系统缩放影响。</span>
+        <span class="foot-right">NATIVE RENDER · 100% SCALE · SAME DISPLAY WIDTH</span>
+      </footer>
+    </main>
+  </body>
+</html>
